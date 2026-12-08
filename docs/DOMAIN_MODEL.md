@@ -5,7 +5,7 @@
 | Status | M1-Conception — ready for review |
 | Version | 1.0.0 |
 | Owner | Maram Rachdi |
-| Last updated | 2026-12-02 |
+| Last updated | 2026-12-08 |
 | Source of truth for | entities, state machines, processes, constraints, levers, scoring |
 | Implemented in | `src/domain/` (pure TypeScript) |
 
@@ -222,14 +222,19 @@ Reputation: `clamp(round((score − 50) / 10), −5, +5)`.
 
 ## 10. Determinism and randomness
 
-- PRNG: **Mulberry32**, seeded with a 32-bit integer (`src/domain/random.ts`).
+- PRNG: **Mulberry32** (`src/domain/random.ts`). The seed is normalized to an unsigned 32-bit integer
+  (`seed >>> 0`), so `-1` and `4294967295` (respectively `2^32` and `0`) replay the same sequence.
 - Random draws happen **only at mission generation**, in this order:
   1. anomaly segment indices (4 distinct segments out of 12),
   2. anomaly types,
   3. anomaly severities,
   4. current-zone drift jitter.
 - No random draws occur during a tick. Given a seed and an intent sequence, the run is fully
-  reproducible and asserted in `tests/integration`.
+  reproducible and asserted in `tests/integration` and `tests/unit/determinism.test.ts`.
+- `phase` is `briefing` while `tick === 0`, `running` after the first tick, and `ended` once
+  `isFinished` is true or `tick === maxTicks`. Actions dispatched during briefing are setup intents:
+  they do not advance the clock.
+- Snapshots are fresh projections: mutating a returned snapshot never changes engine state.
 - The UI passes a seed per mission; the same seed is shown in the debrief for replay.
 
 ## 11. Simplifications and fidelity log
