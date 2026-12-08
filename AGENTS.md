@@ -118,8 +118,11 @@ Milestones follow the course's six vertical slices:
 | `M6-Finalisation` | Tests, Docker verification, report, release |
 
 - No code without an assigned issue that states acceptance criteria.
+- Start every milestone with `.opencode/skills/milestone-kickoff/SKILL.md`: audit the milestone, split
+  it into vertical slices, and create the assigned issues before writing any code.
 - Before non-trivial work, post a step-by-step plan as an issue comment and tick the checkboxes.
-- Link the issue in every PR body with `Closes #<id>`.
+- Link the issue in every PR body with `Closes #<id>`. Merging into `dev` does **not** auto-close it —
+  auto-close only fires on the default branch — so close the issue manually and cite the approval.
 
 ## 10. Commits
 
