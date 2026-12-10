@@ -1,0 +1,262 @@
+# Domain Model — OCEAN TECH
+
+| Field | Value |
+| --- | --- |
+| Status | M1-Conception — ready for review |
+| Version | 1.0.0 |
+| Owner | Maram Rachdi |
+| Last updated | 2026-12-08 |
+| Source of truth for | entities, state machines, processes, constraints, levers, scoring |
+| Implemented in | `src/domain/` (pure TypeScript) |
+
+## 1. Modelling principles
+
+1. **One tick = one atomic transition.** Fixed 10 Hz step, no wall-clock time, no animation-driven state.
+2. **State is data, rules are functions.** `step` and `applyAction` are pure: `(state, input) => newState`.
+3. **Every number in the HUD is traceable** to a formula in this document and a test in `tests/`.
+4. **Randomness is injected.** The only stochastic input is `RandomSource`, used at mission generation.
+5. **Constraints are enforced in the domain**, never in the UI.
+6. **Simplifications are declared** in §11; a new approximation requires a row there.
+
+## 2. World and coordinates
+
+| Property | Value |
+| --- | --- |
+| Map | 40 × 24 tiles, tile = 1 m |
+| Origin | Top-left `(0, 0)`; `x` east, `y` south |
+| Vessel | Tile `(2, 12)`, ROV home and recovery point |
+| Cable | Horizontal from `(4, 12)` to `(36, 12)`, 12 segments |
+| Depth | 20 m (surface) to 260 m (north trench) |
+| Current zones | 3 seeded rectangles with a drift vector |
+| Tick rate | 10 Hz (100 ms) |
+
+Positions are floating-point tile coordinates. A tile is rendered as 24 × 24 px on a 960 × 576 canvas.
+
+## 3. Entities
+
+| Entity | Attributes | Range / values | Initial |
+| --- | --- | --- | --- |
+| Company | budget, reputation | budget ≥ 0; reputation 0–100 | 12 000; 50 |
+| Vessel | position, deployment point | fixed tile `(2, 12)` | — |
+| ROV | position, heading, battery, hull, tool, tether, speedMode, status, depthRating | battery 0–100; hull 0–100; tool 0–100; tether 0–30; speed ∈ {eco, normal, boost}; depthRating 220 m | `(2,12)`, 100/100/100, 30, normal, docked |
+| Mission | id, type, deadline, reward, cost, status, clock | deadline 600 ticks; reward 5 000; cost 800 | M-01, planned |
+| Cable | segments, inspected flags, total length | 12 segments | none inspected |
+| Anomaly | id, type, severity, position, status, diagnosisProgress, repairProgress | severity 1–3; status hidden → detected → diagnosed → repaired / missed | 4 seeded anomalies |
+| Environment | current zones, depth bands, visibility | drift 0.05–0.15 tiles/tick | seeded |
+
+Anomaly types: `corrosion`, `crack`, `abrasion`. Severity drives repair time and tool wear.
+
+## 4. State machines
+
+### 4.1 ROV
+
+```mermaid
+stateDiagram-v2
+    [*] --> Docked
+    Docked --> Deployed: deploy
+    Deployed --> Active: first movement/sensor action
+    Active --> Returning: recover intent
+    Active --> Lost: battery = 0 or hull = 0 away from vessel
+    Returning --> Recovered: within 1 tile of vessel
+    Returning --> Lost: battery = 0 or hull = 0
+    Recovered --> [*]
+    Lost --> [*]
+```
+
+`Active` covers transit, scanning, inspecting and repairing; those are activity flags, not separate
+states, so the ROV can always abort a repair and move.
+
+### 4.2 Anomaly
+
+```mermaid
+stateDiagram-v2
+    [*] --> Hidden
+    Hidden --> Detected: sonar contact within 6 tiles
+    Detected --> Diagnosed: camera in range for 3 ticks
+    Diagnosed --> Repaired: repair progress complete
+    Hidden --> Missed: mission ends
+    Detected --> Missed: mission ends
+    Diagnosed --> Missed: mission ends
+    Repaired --> [*]
+    Missed --> [*]
+```
+
+### 4.3 Mission
+
+```mermaid
+stateDiagram-v2
+    [*] --> Planned
+    Planned --> Active: deploy
+    Active --> Success: all anomalies repaired and ROV recovered
+    Active --> Partial: deadline reached or recovered with anomalies left
+    Active --> Aborted: abort and recover
+    Active --> Failed: ROV lost
+    Success --> [*]
+    Partial --> [*]
+    Aborted --> [*]
+    Failed --> [*]
+```
+
+## 5. Tick pipeline
+
+```text
+tick n (100 ms):
+  1. read queued intents (move, speed, ping, camera, repair, recover, abort)
+  2. apply current drift, then movement, then tether/depth/collision checks
+  3. resolve sonar ping (cooldown, battery, contact reveal)
+  4. resolve camera (light drain, segment inspection, diagnosis progress)
+  5. resolve repair progress (range, tool, battery)
+  6. drain battery (idle + movement + light + repair)
+  7. increment mission clock
+  8. evaluate terminal conditions (battery, hull, clock, recovery)
+  9. produce an immutable snapshot for the renderer and HUD
+```
+
+Order is part of the contract: changing it changes outcomes and requires an ADR plus updated tests.
+
+## 6. Processes
+
+### 6.1 Movement
+
+```text
+speed = eco 1.0 | normal 2.0 | boost 3.5        (tiles/s)
+step  = speed / 10                               (tiles/tick)
+next  = position + normalize(input) × step + currentDrift
+```
+
+- Diagonal input is normalized so it is not faster than cardinal movement.
+- If `distance(next, vessel) > tether`, the move is rejected on that axis.
+- If `depth(next) > depthRating`, the move is rejected.
+- Entering a structure tile costs 10 hull and stops the move.
+
+### 6.2 Sonar
+
+- Valid if cooldown is 0 and battery ≥ 2.
+- Reveals every anomaly within 6 tiles: `status = detected` if hidden.
+- Sets cooldown to 20 ticks and drains 2 battery.
+- Does not reveal type or severity.
+
+### 6.3 Camera and inspection
+
+- Toggle costs nothing; while on, drains 0.2 battery/tick.
+- Cone: 90° around heading, range 2.5 tiles, line of sight not modelled in MVP.
+- A detected anomaly in the cone accumulates `diagnosisProgress`; at 3 ticks it becomes `diagnosed`.
+- A cable segment is `inspected` after 5 consecutive ticks with the camera on and the ROV within 2 tiles.
+
+### 6.4 Repair
+
+- Requires: anomaly `diagnosed`, distance ≤ 1 tile, tool ≥ 5 × severity.
+- `repairProgress` increases by 1 per tick; completion at `10 × severity` ticks.
+- Drains 0.8 battery/tick and 5 × severity tool durability on completion.
+- Only one repair may progress per tick.
+- Leaving range before completion resets `repairProgress` to 0.
+
+### 6.5 Deployment, recovery and abort
+
+- `deploy`: only from `docked`, moves the ROV to the vessel tile, starts the mission clock.
+- `recover`: only within 1 tile of the vessel; ends the mission (`success`, `partial` or `aborted`).
+- `abort`: sets the mission to `aborted`; the ROV must still return to the vessel to be recovered.
+
+## 7. Constraints
+
+| ID | Constraint | Enforcement | Planned test |
+| --- | --- | --- | --- |
+| C1 | `0 ≤ battery ≤ 100` | clamp after every drain | `rov.test.ts` |
+| C2 | Tether ≤ 30 tiles | movement rejected | `movement.test.ts` |
+| C3 | Depth ≤ 220 m | movement rejected | `movement.test.ts` |
+| C4 | Repair requires `diagnosed` | action rejected | `repair.test.ts` |
+| C5 | Repair range ≤ 1 tile | progress paused | `repair.test.ts` |
+| C6 | Tool ≥ 5 × severity | action rejected | `repair.test.ts` |
+| C7 | One repair per tick | single progress slot | `repair.test.ts` |
+| C8 | Clock ≤ 600 ticks | mission ends | `mission.test.ts` |
+| C9 | `0 ≤ hull ≤ 100` | clamp; 0 loses the ROV | `rov.test.ts` |
+| C10 | Budget ≥ 0 | mission cannot start | `company.test.ts` |
+| C11 | ROV lost away from vessel at battery/hull 0 | terminal state | `mission.test.ts` |
+| C12 | Same seed + intents ⇒ same snapshots | seeded RNG only | `determinism.test.ts` |
+
+## 8. Management levers
+
+| Lever | Cost | Effect | Constraint |
+| --- | --- | --- | --- |
+| Deploy | 0 | Start the mission at the vessel | ROV docked |
+| Speed mode | Battery | 1.0 / 2.0 / 3.5 tiles/s | — |
+| Sonar ping | 2 battery, 20-tick cooldown | Reveal contacts in 6 tiles | Battery ≥ 2 |
+| Camera / light | 0.2 battery/tick | Inspect segments, diagnose anomalies | — |
+| Repair | 0.8 battery/tick, 5 × severity tool | Repair a diagnosed anomaly | Range, diagnosis, tool |
+| Recover | 0 | End the mission at the vessel | Within 1 tile |
+| Abort | −15 score | Stop the mission early | — |
+| Accept mission | Operating cost 800 | Start a new mission | Budget ≥ cost |
+
+The central trade-off: **sonar and boost cover more ground but drain the battery needed to repair and
+return**, while slow, camera-heavy inspection maximises diagnosis at the cost of the clock.
+
+## 9. Scoring
+
+```text
+coverage   = inspectedSegments / 12
+detection  = detectedAnomalies / 4
+diagnosis  = diagnosedAnomalies / 4
+repair     = repairedAnomalies / 4
+efficiency = clamp(1 − 0.5·(batteryUsed/100) − 0.5·(ticksUsed/600), 0, 1)
+
+base    = 100 × (0.30·coverage + 0.25·detection + 0.20·diagnosis + 0.15·repair + 0.10·efficiency)
+penalty = 10·missedAnomalies + 0.5·hullDamage + (aborted ? 15 : 0)
+score   = clamp(base − penalty, 0, 100), rounded to 2 decimals
+payout  = round(5000 × score / 100)
+net     = payout − 800
+```
+
+Worked example: coverage 0.80, detection 1.00, diagnosis 0.75, repair 0.50, batteryUsed 60,
+ticksUsed 480, hullDamage 10, no abort.
+
+```text
+efficiency = 1 − 0.30 − 0.40 = 0.30
+base       = 24 + 25 + 15 + 7.5 + 3 = 74.50
+penalty    = 5.00
+score      = 69.50
+payout     = 3475
+net        = +2675
+```
+
+Reputation: `clamp(round((score − 50) / 10), −5, +5)`.
+
+## 10. Determinism and randomness
+
+- PRNG: **Mulberry32** (`src/domain/random.ts`). The seed is normalized to an unsigned 32-bit integer
+  (`seed >>> 0`), so `-1` and `4294967295` (respectively `2^32` and `0`) replay the same sequence.
+- Random draws happen **only at mission generation**, in this order:
+  1. anomaly segment indices (4 distinct segments out of 12),
+  2. anomaly types,
+  3. anomaly severities,
+  4. current-zone drift jitter.
+- No random draws occur during a tick. Given a seed and an intent sequence, the run is fully
+  reproducible and asserted in `tests/integration` and `tests/unit/determinism.test.ts`.
+- `phase` is `briefing` while `tick === 0`, `running` after the first tick, and `ended` once
+  `isFinished` is true or `tick === maxTicks`. Actions dispatched during briefing are setup intents:
+  they do not advance the clock.
+- Snapshots are fresh projections: mutating a returned snapshot never changes engine state.
+- The UI passes a seed per mission; the same seed is shown in the debrief for replay.
+
+## 11. Simplifications and fidelity log
+
+| # | Real mechanism | MVP approximation | Risk | Revisit |
+| --- | --- | --- | --- | --- |
+| S1 | 3D water column and hydrodynamics | 2D top-down grid, current as a constant drift vector | No vertical manoeuvring | Post-MVP |
+| S2 | Tether catenary and drag | Hard 30-tile radius | Underestimates tether risk | Post-MVP |
+| S3 | Acoustic multipath and noise | Deterministic 6-tile sonar radius | Detection is optimistic | Post-MVP |
+| S4 | Manipulator dynamics | Fixed repair duration per severity | Repair feels abstract | M4 review |
+| S5 | Fatigue and human factors | Not modelled | No crew management | Out of scope |
+| S6 | Weather and vessel motion | Not modelled | Launch/recovery always possible | Out of scope |
+
+## 12. Glossary
+
+| Term | Definition |
+| --- | --- |
+| ROV | Remotely operated vehicle; the player-controlled submarine robot |
+| Tether | Cable linking the ROV to the vessel; limits range |
+| Segment | One of 12 cable sections that can be inspected |
+| Anomaly | A defect on the asset: corrosion, crack or abrasion |
+| Detection | Knowing a contact exists (sonar), without its type |
+| Diagnosis | Identifying type and severity (camera) |
+| Tick | Atomic 100 ms simulation step; the only unit of time |
+| Snapshot | Immutable, framework-agnostic view of state for the UI |

@@ -1,0 +1,12 @@
+node_modules
+.next
+coverage
+.git
+.github
+rapport
+docs
+tests
+*.md
+!README.md
+.env
+.env.*
