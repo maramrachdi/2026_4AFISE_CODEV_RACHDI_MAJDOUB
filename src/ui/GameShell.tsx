@@ -1,15 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   createEngine,
   sandboxRules,
+  type DomainAction,
   type Engine,
   type SandboxState,
   type ScoreBreakdown,
   type SimulationSnapshot,
 } from "@/domain";
 import { GameCanvas } from "@/ui/game/GameCanvas";
+import { useGameLoop } from "@/ui/game/useGameLoop";
+import { useKeyboard } from "@/ui/game/useKeyboard";
 
 const METRIC_LABELS: Record<string, string> = {
   backlog: "Backlog",
@@ -49,65 +52,73 @@ function formatMetric(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
 
+function toMessage(cause: unknown): string {
+  return cause instanceof Error ? cause.message : "Unexpected simulation error";
+}
+
 export function GameShell({ seed }: { seed: number }) {
   const [session, setSession] = useState<Session>(() => createSession(seed));
   const [error, setError] = useState<string | null>(null);
+  // The loop is armed by the player, not on mount: `briefing` is tick 0 and the
+  // scaffold mission only lasts twelve ticks (ARCHITECTURE.md §5, §7).
+  const [started, setStarted] = useState(false);
 
   const { engine, view } = session;
   const ended = view.snapshot.phase === "ended";
 
-  const run = useCallback(
-    (command: (current: Engine<SandboxState>) => SimulationSnapshot) => {
-      try {
-        const snapshot = command(engine);
-        setSession({ engine, view: { snapshot, score: engine.score() } });
-        setError(null);
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : "Unexpected simulation error");
-      }
+  const publish = useCallback(
+    (snapshot: SimulationSnapshot) => {
+      setSession({ engine, view: { snapshot, score: engine.score() } });
+      setError(null);
     },
     [engine],
   );
 
+  /** Applies up to `ticks` fixed domain steps and publishes one snapshot. */
+  const advance = useCallback(
+    (ticks: number) => {
+      if (ticks <= 0) {
+        return;
+      }
+      try {
+        let snapshot = engine.snapshot();
+        for (let index = 0; index < ticks && snapshot.phase !== "ended"; index += 1) {
+          snapshot = engine.tick();
+        }
+        publish(snapshot);
+      } catch (cause) {
+        setError(toMessage(cause));
+      }
+    },
+    [engine, publish],
+  );
+
+  const dispatch = useCallback(
+    (intent: DomainAction) => {
+      try {
+        publish(engine.dispatch(intent));
+      } catch (cause) {
+        setError(toMessage(cause));
+      }
+    },
+    [engine, publish],
+  );
+
+  const togglePause = useCallback(() => {
+    if (ended) {
+      return;
+    }
+    setStarted((current) => !current);
+  }, [ended]);
+
   const restart = useCallback(() => {
     setSession(createSession(seed));
+    setStarted(false);
     setError(null);
   }, [seed]);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.repeat) {
-        return;
-      }
-      if (event.key.toLowerCase() === "r") {
-        restart();
-        return;
-      }
-      if (ended) {
-        return;
-      }
-      switch (event.key.toLowerCase()) {
-        case " ":
-          event.preventDefault();
-          run((current) => current.tick());
-          break;
-        case "h":
-          run((current) => current.dispatch({ type: "hire" }));
-          break;
-        case "l":
-          run((current) => current.dispatch({ type: "layoff" }));
-          break;
-        case "q":
-          run((current) => current.dispatch({ type: "invest-quality" }));
-          break;
-        default:
-          break;
-      }
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [ended, restart, run]);
+  useGameLoop({ enabled: started && !ended, onAdvance: advance });
+  useKeyboard({ enabled: !ended, onIntent: dispatch, onTogglePause: togglePause, onRestart: restart });
 
   return (
     <main className="game">
@@ -154,26 +165,27 @@ export function GameShell({ seed }: { seed: number }) {
       <section className="panel" aria-label="Controls">
         <h2>Decisions</h2>
         <div className="controls">
-          <button type="button" onClick={() => run((current) => current.tick())} disabled={ended}>
-            Advance tick
+          <button type="button" onClick={togglePause} disabled={ended}>
+            {ended ? "Mission ended" : started ? "Pause" : "Start mission"}
           </button>
-          <button type="button" onClick={() => run((current) => current.dispatch({ type: "hire" }))} disabled={ended}>
+          <button type="button" onClick={() => dispatch({ type: "hire" })} disabled={ended}>
             Hire (+1 capacity, −20 budget)
           </button>
-          <button type="button" onClick={() => run((current) => current.dispatch({ type: "layoff" }))} disabled={ended}>
+          <button type="button" onClick={() => dispatch({ type: "layoff" })} disabled={ended}>
             Lay off (−1 capacity, +10 budget)
           </button>
-          <button
-            type="button"
-            onClick={() => run((current) => current.dispatch({ type: "invest-quality" }))}
-            disabled={ended}
-          >
+          <button type="button" onClick={() => dispatch({ type: "invest-quality" })} disabled={ended}>
             Invest in quality (−15 budget)
           </button>
           <button type="button" className="secondary" onClick={restart}>
             Restart
           </button>
         </div>
+        <p className="hint">
+          {ended
+            ? "Mission over — restart to replay the same seed."
+            : "P starts or pauses the 10 Hz loop · H hire · L lay off · Q invest · R restart"}
+        </p>
         {error ? (
           <p className="error" role="alert">
             {error}
