@@ -7,17 +7,24 @@ managing battery, mission time and budget.
 Built with **Next.js 15 + React 19 + TypeScript**, a **pure deterministic simulation domain**, and an
 **HTML5 Canvas 2D** renderer. No backend, no game engine dependency.
 
-> Status: **M1-Conception** — rules, domain model and architecture are defined. The playable
-> scenario is still an engine scaffold until M2/M3 (see `docs/adr/007` and `docs/adr/008`).
+> Status: **M2-Initialisation** — the rules, the architecture, the Canvas 2D renderer and the fixed
+> 10 Hz game loop with keyboard intents are in place (see `docs/adr/008`). The playable scenario is
+> still an engine scaffold until M3 replaces it with the OCEAN TECH mission (see `docs/adr/007`).
 
 ## Quick start
 
 ```bash
 npm ci
-npm run dev          # http://localhost:3000
+npm run dev          # http://localhost:3000 — needs a local checkout
 npm run verify       # lint + type-check + tests
+npm run build        # production build
+npm start            # serve the build (use this on SMB/UNC checkouts)
 docker compose up --build -d
 ```
+
+`next dev` watches the whole project tree. On a network share or UNC path its watcher fails with
+`Watchpack Error: UNKNOWN` and the dev server restarts itself, so build and serve instead — or keep
+the checkout on a local disk.
 
 ## Documentation
 
@@ -28,7 +35,7 @@ docker compose up --build -d
 | `docs/DOMAIN_MODEL.md` | Entities, state machines, tick pipeline, constraints, formulas |
 | `docs/ARCHITECTURE.md` | Domain/UI/Canvas layering, tick model, testing, deployment |
 | `docs/adr/` | Architectural Decision Records |
-| `.opencode/skills/` | `pr-review`, `domain-feature`, `milestone-release` |
+| `.opencode/skills/` | `pr-review`, `domain-feature`, `milestone-kickoff`, `milestone-release` |
 
 ## Repository layout
 
