@@ -9,6 +9,7 @@ import {
   type ScoreBreakdown,
   type SimulationSnapshot,
 } from "@/domain";
+import { GameCanvas } from "@/ui/game/GameCanvas";
 
 const METRIC_LABELS: Record<string, string> = {
   backlog: "Backlog",
@@ -118,6 +119,8 @@ export function GameShell({ seed }: { seed: number }) {
           deterministic: the same seed and the same decisions always replay the same run.
         </p>
       </header>
+
+      <GameCanvas snapshot={view.snapshot} />
 
       <section className="hud" aria-label="Session status">
         <div>

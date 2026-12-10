@@ -77,13 +77,27 @@ body {
   font-size: 1.5rem;
 }
 
+.stage {
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.stage__canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  background: #06121e;
+}
+
 .panel {
   padding: 20px;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 14px;
 }
-
 .panel h2 {
   margin: 0 0 14px;
   font-size: 1rem;
