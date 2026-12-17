@@ -55,6 +55,7 @@ src/app/           thin Next.js routing shell only
 tests/unit/        deterministic domain tests (one file per module)
 tests/integration/ multi-tick / full-mission tests
 docs/              PRD, DOMAIN_MODEL, ARCHITECTURE, adr/
+ROADMAP.md         living plan: done, next slices, parking lot
 .opencode/skills/  repeatable OpenCode workflows
 rapport/           course report sources
 ```
@@ -106,9 +107,12 @@ Both: milestone release PRs, final Docker validation, report review. **Never sel
 
 ## 9. Milestones and issues
 
-Milestones follow the course's six vertical slices:
+`ROADMAP.md` is the **living plan** and the source of truth for what comes next; update it in a PR
+when scope or sequencing changes. GitHub milestones are lightweight tracking buckets for the slices
+listed there — they can be renamed or re-scoped through a roadmap PR (never recreate an existing
+milestone number; see the kickoff skill). The course's six vertical slices gave the initial split:
 
-| Milestone | Goal |
+| Milestone | Initial goal |
 | --- | --- |
 | `M1-Conception` | Rules, missions, entities, constraints, scoring, ADRs |
 | `M2-Initialisation` | Repo, Next shell, Canvas skeleton, CI, Docker, engine |

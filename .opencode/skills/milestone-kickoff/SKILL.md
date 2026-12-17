@@ -50,11 +50,13 @@ git log --oneline -5 origin/dev
 
 In this order, for the milestone you are starting:
 
-1. `docs/PRD.md` — player-facing scope for this stage.
-2. `docs/DOMAIN_MODEL.md` — rules, constraints, formulas.
-3. `docs/ARCHITECTURE.md` — folder map and contracts, including which files this milestone creates.
-4. `AGENTS.md` §8 (ownership) and §9 (milestone goals).
-5. The ADRs relevant to the slice.
+1. `ROADMAP.md` — current state and the slices planned for the next milestone; if it disagrees with
+   the milestone's issues, reconcile them in a roadmap PR instead of silently picking one.
+2. `docs/PRD.md` — player-facing scope for this stage.
+3. `docs/DOMAIN_MODEL.md` — rules, constraints, formulas.
+4. `docs/ARCHITECTURE.md` — folder map and contracts, including which files this milestone creates.
+5. `AGENTS.md` §8 (ownership) and §9 (milestone/review rules).
+6. The ADRs relevant to the slice.
 
 If the docs disagree with the handoff, **the docs and the domain owner win**. Say so in the issue
 rather than silently choosing.
