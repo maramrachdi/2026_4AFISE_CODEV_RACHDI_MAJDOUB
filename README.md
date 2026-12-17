@@ -7,9 +7,9 @@ managing battery, mission time and budget.
 Built with **Next.js 15 + React 19 + TypeScript**, a **pure deterministic simulation domain**, and an
 **HTML5 Canvas 2D** renderer. No backend, no game engine dependency.
 
-> Status: **M2-Initialisation** — the rules, the architecture, the Canvas 2D renderer and the fixed
-> 10 Hz game loop with keyboard intents are in place (see `docs/adr/008`). The playable scenario is
-> still an engine scaffold until M3 replaces it with the OCEAN TECH mission (see `docs/adr/007`).
+> Status: **M3-Exploration** — the M-01 cable mission runs end to end: world model, ROV piloting,
+> battery/hull lifecycle, sonar contacts, camera inspection and the Canvas/HUD view. Diagnosis and
+> repair arm arrive in M4 (see `docs/adr/009-typed-mission-snapshot.md`).
 
 ## Quick start
 
