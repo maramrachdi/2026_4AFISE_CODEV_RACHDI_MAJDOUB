@@ -13,7 +13,7 @@ Forbidden anywhere in this repo: `CLAUDE.md`, `.claude/`, `.cursor/`, `.cursorru
 - Backend: **none**. The simulation runs client-side and is fully deterministic.
 - Team: **Maram Rachdi** and **Aymane Majdoub** (see §8).
 
-Current status: **M1-Conception**. The real domain is documented in `docs/`; the playable scenario in `src/domain/scenarios/sandbox.ts` is still a temporary engine scaffold and is replaced in M2/M3 (see ADR 007 and ADR 008).
+Current status: **M3-Exploration**. The M-01 cable mission in `src/domain/scenarios/cableMission.ts` runs through the engine, Canvas renderer and HUD; diagnosis and repair arrive in M4 (see ADR 007, ADR 008 and ADR 009).
 
 ## 2. Stack (locked)
 
@@ -49,7 +49,7 @@ docker compose down
 
 ```text
 src/domain/        pure simulation: ROV, missions, sensors, scoring
-src/domain/scenarios/  mission definitions (sandbox is temporary)
+src/domain/scenarios/  mission definitions (M-01 cable mission)
 src/ui/            React HUD, input wiring, Canvas renderer
 src/app/           thin Next.js routing shell only
 tests/unit/        deterministic domain tests (one file per module)
@@ -120,6 +120,9 @@ Milestones follow the course's six vertical slices:
 - No code without an assigned issue that states acceptance criteria.
 - Start every milestone with `.opencode/skills/milestone-kickoff/SKILL.md`: audit the milestone, split
   it into vertical slices, and create the assigned issues before writing any code.
+- **One issue = one branch = one PR** (enforced from M4 onward): never bundle several issues in one
+  PR, and never assign two people to the same issue — one assignee owns the work, the teammate only
+  reviews. (M3's bundled `feat/14-17-m3-domain` PR is a documented one-off exception.)
 - Before non-trivial work, post a step-by-step plan as an issue comment and tick the checkboxes.
 - Link the issue in every PR body with `Closes #<id>`. Merging into `dev` does **not** auto-close it —
   auto-close only fires on the default branch — so close the issue manually and cite the approval.

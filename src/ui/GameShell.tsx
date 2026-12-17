@@ -2,49 +2,70 @@
 
 import { useCallback, useState } from "react";
 import {
+  createCableMission,
   createEngine,
-  sandboxRules,
+  SONAR_COST,
+  type CableMissionState,
   type DomainAction,
   type Engine,
-  type SandboxState,
+  type MissionMetrics,
+  type MissionStatus,
+  type RovStatus,
   type ScoreBreakdown,
   type SimulationSnapshot,
+  type SpeedMode,
 } from "@/domain";
 import { GameCanvas } from "@/ui/game/GameCanvas";
 import { useGameLoop } from "@/ui/game/useGameLoop";
 import { useKeyboard } from "@/ui/game/useKeyboard";
 
-const METRIC_LABELS: Record<string, string> = {
-  backlog: "Backlog",
-  capacity: "Capacity",
-  budget: "Budget",
-  quality: "Quality",
+const MISSION_STATUS_LABELS: Record<MissionStatus, string> = {
+  planned: "Planned",
+  active: "In progress",
+  aborted: "Aborted",
 };
+
+const ROV_STATUS_LABELS: Record<RovStatus, string> = {
+  docked: "Docked",
+  deployed: "Deployed",
+  active: "Active",
+  returning: "Returning",
+  recovered: "Recovered",
+  lost: "Lost",
+};
+
+const SPEED_LABELS: Record<SpeedMode, string> = {
+  eco: "Eco",
+  normal: "Normal",
+  boost: "Boost",
+};
+
+const SPEED_OPTIONS: readonly { readonly mode: SpeedMode; readonly payload: number }[] = [
+  { mode: "eco", payload: 0 },
+  { mode: "normal", payload: 1 },
+  { mode: "boost", payload: 2 },
+];
 
 const SCORE_LABELS: Record<string, string> = {
-  service: "Service level",
-  finances: "Finances",
-  quality: "Quality",
-};
-
-const PHASE_LABELS: Record<SimulationSnapshot["phase"], string> = {
-  briefing: "Briefing",
-  running: "Running",
-  ended: "Ended",
+  coverage: "Coverage",
+  detection: "Detection",
+  diagnosis: "Diagnosis",
+  repair: "Repair",
+  efficiency: "Efficiency",
 };
 
 interface ViewState {
-  readonly snapshot: SimulationSnapshot;
+  readonly snapshot: SimulationSnapshot<MissionMetrics>;
   readonly score: ScoreBreakdown;
 }
 
 interface Session {
-  readonly engine: Engine<SandboxState>;
+  readonly engine: Engine<CableMissionState, MissionMetrics>;
   readonly view: ViewState;
 }
 
 function createSession(seed: number): Session {
-  const engine = createEngine(sandboxRules, { seed });
+  const engine = createEngine(createCableMission(seed), { seed });
   return { engine, view: { snapshot: engine.snapshot(), score: engine.score() } };
 }
 
@@ -59,16 +80,23 @@ function toMessage(cause: unknown): string {
 export function GameShell({ seed }: { seed: number }) {
   const [session, setSession] = useState<Session>(() => createSession(seed));
   const [error, setError] = useState<string | null>(null);
-  // The loop is armed by the player, not on mount: `briefing` is tick 0 and the
-  // scaffold mission only lasts twelve ticks (ARCHITECTURE.md §5, §7).
+  // The loop is armed by the player: `briefing` is tick 0, and the ROV starts
+  // docked (ARCHITECTURE.md §5, PRD.md §8.1).
   const [started, setStarted] = useState(false);
 
   const { engine, view } = session;
-  const ended = view.snapshot.phase === "ended";
+  const { snapshot, score } = view;
+  const mission = snapshot.mission;
+  const metrics = snapshot.metrics;
+  const ended = snapshot.phase === "ended";
+
+  const rovStatus = mission?.rov.status ?? "docked";
+  const pilotable =
+    rovStatus === "deployed" || rovStatus === "active" || rovStatus === "returning";
 
   const publish = useCallback(
-    (snapshot: SimulationSnapshot) => {
-      setSession({ engine, view: { snapshot, score: engine.score() } });
+    (next: SimulationSnapshot<MissionMetrics>) => {
+      setSession({ engine, view: { snapshot: next, score: engine.score() } });
       setError(null);
     },
     [engine],
@@ -81,11 +109,11 @@ export function GameShell({ seed }: { seed: number }) {
         return;
       }
       try {
-        let snapshot = engine.snapshot();
-        for (let index = 0; index < ticks && snapshot.phase !== "ended"; index += 1) {
-          snapshot = engine.tick();
+        let next = engine.snapshot();
+        for (let index = 0; index < ticks && next.phase !== "ended"; index += 1) {
+          next = engine.tick();
         }
-        publish(snapshot);
+        publish(next);
       } catch (cause) {
         setError(toMessage(cause));
       }
@@ -111,6 +139,18 @@ export function GameShell({ seed }: { seed: number }) {
     setStarted((current) => !current);
   }, [ended]);
 
+  /** `F` / primary button: deploy while docked, otherwise recover. */
+  const primaryAction = useCallback(() => {
+    if (ended) {
+      return;
+    }
+    if (rovStatus === "docked") {
+      dispatch({ type: "deploy" });
+    } else if (pilotable) {
+      dispatch({ type: "recover" });
+    }
+  }, [dispatch, ended, pilotable, rovStatus]);
+
   const restart = useCallback(() => {
     setSession(createSession(seed));
     setStarted(false);
@@ -118,64 +158,129 @@ export function GameShell({ seed }: { seed: number }) {
   }, [seed]);
 
   useGameLoop({ enabled: started && !ended, onAdvance: advance });
-  useKeyboard({ enabled: !ended, onIntent: dispatch, onTogglePause: togglePause, onRestart: restart });
+  useKeyboard({
+    enabled: started && !ended,
+    canPilot: pilotable,
+    onIntent: dispatch,
+    onPrimaryAction: primaryAction,
+    onTogglePause: togglePause,
+  });
+
+  const pingDisabled =
+    ended ||
+    !pilotable ||
+    (mission?.rov.sonarCooldown ?? 0) > 0 ||
+    metrics.battery < SONAR_COST;
+
+  const primaryLabel =
+    rovStatus === "docked"
+      ? "Deploy ROV (F)"
+      : pilotable
+        ? "Recover ROV (F)"
+        : ROV_STATUS_LABELS[rovStatus];
+
+  const metricRows = mission
+    ? [
+        { label: "Battery", value: `${metrics.battery.toFixed(1)} %` },
+        { label: "Hull", value: `${metrics.hull.toFixed(1)} %` },
+        { label: "Tool", value: `${metrics.tool.toFixed(1)} %` },
+        { label: "Tether limit", value: `${formatMetric(metrics.tether)} tiles` },
+        { label: "Clock", value: `${metrics.clock} / ${mission.deadline} ticks` },
+        { label: "Cable inspected", value: `${metrics.inspectedSegments} / ${metrics.totalSegments}` },
+        { label: "Contacts", value: `${metrics.detectedAnomalies} / ${metrics.totalAnomalies}` },
+      ]
+    : Object.entries(metrics).map(([key, value]) => ({ label: key, value: formatMetric(value) }));
 
   return (
     <main className="game">
       <header className="game__header">
-        <p className="eyebrow">Scaffold scenario — assigned domain pending</p>
-        <h1>Operations Desk</h1>
+        <p className="eyebrow">M-01 · Cable inspection</p>
+        <h1>OCEAN TECH</h1>
         <p className="lede">
-          Keep the backlog under control, stay solvent, and protect quality. The engine is
-          deterministic: the same seed and the same decisions always replay the same run.
+          Inspect the twelve cable segments along the seabed, log sonar contacts and bring the
+          ROV home before the deadline. The simulation is deterministic: the same seed and the
+          same decisions always replay the same run.
         </p>
       </header>
 
-      <GameCanvas snapshot={view.snapshot} />
+      <GameCanvas snapshot={snapshot} />
 
       <section className="hud" aria-label="Session status">
         <div>
-          <span className="hud__label">Phase</span>
-          <strong>{PHASE_LABELS[view.snapshot.phase]}</strong>
+          <span className="hud__label">Mission</span>
+          <strong>{mission ? MISSION_STATUS_LABELS[mission.status] : "No mission"}</strong>
         </div>
         <div>
-          <span className="hud__label">Tick</span>
-          <strong>
-            {view.snapshot.tick} / {view.snapshot.maxTicks}
-          </strong>
+          <span className="hud__label">ROV</span>
+          <strong>{ROV_STATUS_LABELS[rovStatus]}</strong>
+        </div>
+        <div>
+          <span className="hud__label">Speed</span>
+          <strong>{mission ? SPEED_LABELS[mission.rov.speedMode] : "—"}</strong>
         </div>
         <div>
           <span className="hud__label">Score</span>
-          <strong className="hud__score">{view.score.total.toFixed(1)}</strong>
+          <strong className="hud__score">{score.total.toFixed(1)}</strong>
         </div>
       </section>
 
       <section className="panel" aria-label="Live metrics">
-        <h2>Metrics</h2>
+        <h2>Resources</h2>
         <ul className="metrics">
-          {Object.entries(view.snapshot.metrics).map(([key, value]) => (
-            <li key={key}>
-              <span>{METRIC_LABELS[key] ?? key}</span>
-              <strong>{formatMetric(value)}</strong>
+          {metricRows.map((row) => (
+            <li key={row.label}>
+              <span>{row.label}</span>
+              <strong>{row.value}</strong>
             </li>
           ))}
         </ul>
       </section>
 
       <section className="panel" aria-label="Controls">
-        <h2>Decisions</h2>
+        <h2>Controls</h2>
         <div className="controls">
           <button type="button" onClick={togglePause} disabled={ended}>
-            {ended ? "Mission ended" : started ? "Pause" : "Start mission"}
+            {ended ? "Mission ended" : started ? "Pause (P)" : "Start mission (P)"}
           </button>
-          <button type="button" onClick={() => dispatch({ type: "hire" })} disabled={ended}>
-            Hire (+1 capacity, −20 budget)
+          <button
+            type="button"
+            onClick={primaryAction}
+            disabled={ended || (!pilotable && rovStatus !== "docked")}
+          >
+            {primaryLabel}
           </button>
-          <button type="button" onClick={() => dispatch({ type: "layoff" })} disabled={ended}>
-            Lay off (−1 capacity, +10 budget)
+          {SPEED_OPTIONS.map((option) => (
+            <button
+              key={option.mode}
+              type="button"
+              className={mission?.rov.speedMode === option.mode ? undefined : "secondary"}
+              onClick={() => dispatch({ type: "setSpeed", payload: { speed: option.payload } })}
+              disabled={ended || !pilotable}
+            >
+              {SPEED_LABELS[option.mode]}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => dispatch({ type: "ping" })}
+            disabled={pingDisabled}
+          >
+            Sonar ping (Q)
           </button>
-          <button type="button" onClick={() => dispatch({ type: "invest-quality" })} disabled={ended}>
-            Invest in quality (−15 budget)
+          <button
+            type="button"
+            onClick={() => dispatch({ type: "toggleCamera" })}
+            disabled={ended || !pilotable}
+          >
+            {mission?.rov.cameraOn ? "Light off (E)" : "Light on (E)"}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => dispatch({ type: "abort" })}
+            disabled={ended || !pilotable}
+          >
+            Abort (Esc)
           </button>
           <button type="button" className="secondary" onClick={restart}>
             Restart
@@ -184,7 +289,7 @@ export function GameShell({ seed }: { seed: number }) {
         <p className="hint">
           {ended
             ? "Mission over — restart to replay the same seed."
-            : "P starts or pauses the 10 Hz loop · H hire · L lay off · Q invest · R restart"}
+            : "WASD / arrows pilot · Shift boost · Q sonar · E light · F deploy or recover · Esc abort · P pause"}
         </p>
         {error ? (
           <p className="error" role="alert">
@@ -196,7 +301,7 @@ export function GameShell({ seed }: { seed: number }) {
       <section className="panel" aria-label="Score breakdown">
         <h2>Score breakdown</h2>
         <ul className="score">
-          {view.score.components.map((component) => (
+          {score.components.map((component) => (
             <li key={component.key}>
               <span>
                 {SCORE_LABELS[component.key] ?? component.key} · weight {component.weight}
@@ -206,7 +311,7 @@ export function GameShell({ seed }: { seed: number }) {
           ))}
         </ul>
         <p className="hint">
-          Total = weighted average of clamped component values (see docs/DOMAIN_MODEL.md §7).
+          Total = weighted average of clamped component values (see docs/DOMAIN_MODEL.md §9).
         </p>
       </section>
     </main>

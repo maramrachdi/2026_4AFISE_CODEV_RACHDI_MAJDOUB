@@ -67,13 +67,11 @@ src/
     ├── snapshot.ts           UI-safe mission projections (M3)
     ├── world.ts              map, depth, cable, currents, structures (M3)
     └── scenarios/
-        ├── sandbox.ts        temporary engine scaffold (removed with the M3 UI slice)
         └── cableMission.ts   M-01 OCEAN TECH scenario (M3)
 ```
 
-The `game/` and `render/` folders are created in M2. The sandbox scenario keeps exercising the engine
-end to end until the UI slice switches `GameShell` to `createCableMission(seed)`; removing it in the
-same PR as the domain would leave the build red, so the deletion travels with the UI change.
+The `game/` and `render/` folders are created in M2. `GameShell` runs the M-01 mission through
+`createCableMission(seed)`; the temporary M2 sandbox scaffold was removed in the M3 UI slice (#18).
 
 ## 4. Domain contracts
 

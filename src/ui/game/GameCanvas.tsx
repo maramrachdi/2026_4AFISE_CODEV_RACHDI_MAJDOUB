@@ -2,11 +2,11 @@
 
 import { useEffect, useRef } from "react";
 
-import type { SimulationSnapshot } from "@/domain";
+import type { MissionMetrics, SimulationSnapshot } from "@/domain";
 import { CANVAS_HEIGHT, CANVAS_WIDTH, drawScene } from "@/ui/render/renderScene";
 
 interface GameCanvasProps {
-  readonly snapshot: SimulationSnapshot;
+  readonly snapshot: SimulationSnapshot<MissionMetrics>;
 }
 
 /**
