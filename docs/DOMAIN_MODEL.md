@@ -290,7 +290,7 @@ and are not implemented yet.
 | Tick | Atomic 100 ms simulation step; the only unit of time |
 | Snapshot | Immutable, framework-agnostic view of state for the UI |
 
-## 13. M3 implementation map
+## 13. Implementation map (through M4)
 
 | Rule | Module | Test |
 | --- | --- | --- |
@@ -299,21 +299,26 @@ and are not implemented yet.
 | Battery, hull, deployment, recovery, abort, loss (C1, C9, C11) | `src/domain/scenarios/cableMission.ts` | `tests/unit/rov.test.ts` |
 | Sonar reveal, cost, cooldown | `src/domain/scenarios/cableMission.ts` | `tests/unit/sonar.test.ts` |
 | Camera inspection, light drain | `src/domain/scenarios/cableMission.ts` | `tests/unit/camera.test.ts` |
-| Mission clock, deadline, generation, score base (C8) | `src/domain/scenarios/cableMission.ts` | `tests/unit/cable-mission.test.ts` |
-| Full mission invariants and replay | — | `tests/integration/cable-mission.test.ts` |
-| Typed UI projection | `src/domain/snapshot.ts` | `tests/unit/rov.test.ts` (snapshot) |
+| Camera diagnosis cone and 3-tick streak (C13) | `src/domain/scenarios/cableMission.ts` | `tests/unit/diagnosis.test.ts` |
+| Repair intent, progress, tool wear, single slot (C4–C7) | `src/domain/scenarios/cableMission.ts` | `tests/unit/repair.test.ts` |
+| Mission clock, deadline, outcome classification (C8, C11) | `src/domain/scenarios/cableMission.ts` | `tests/unit/mission.test.ts`, `tests/unit/cable-mission.test.ts` |
+| Full mission invariants, replay and M4 typed snapshot | — | `tests/integration/cable-mission.test.ts` |
+| Typed UI projection | `src/domain/snapshot.ts` | `tests/unit/rov.test.ts`, `tests/unit/sonar.test.ts` |
 
 Tuning constants live next to the rules they drive: `SONAR_RANGE` 6, `SONAR_COST` 2, `SONAR_COOLDOWN_TICKS` 20,
-`INSPECTION_RANGE` 2, `INSPECTION_TICKS` 5, `LIGHT_DRAIN` 0.2, `IDLE_DRAIN` 0.05, `RECOVER_RADIUS` 1,
-`TETHER_RADIUS` 30, `ROV_DEPTH_RATING` 220, `CABLE_MISSION_MAX_TICKS` 600.
+`INSPECTION_RANGE` 2, `INSPECTION_TICKS` 5, `DIAGNOSIS_TICKS` 3, `CAMERA_RANGE` 2.5, `CAMERA_CONE_DEGREES` 90,
+`REPAIR_RANGE` 1, `REPAIR_TICKS_PER_SEVERITY` 10, `REPAIR_TOOL_WEAR_PER_SEVERITY` 5,
+`REPAIR_BATTERY_DRAIN` 0.8, `SUCCESS_REPAIR_RATIO` 0.75, `LIGHT_DRAIN` 0.2, `IDLE_DRAIN` 0.05,
+`RECOVER_RADIUS` 1, `TETHER_RADIUS` 30, `ROV_DEPTH_RATING` 220, `CABLE_MISSION_MAX_TICKS` 600.
 
 ### Milestone boundary
 
-- **M3 (this slice)**: world, piloting, battery, tether, depth, collision, sonar contacts, cable inspection,
-  clock, terminal states, snapshot, score base. A sonar contact is `detected` and nothing more.
-- **M4**: `detected → diagnosed → repaired`, camera cone gate, repair progress and tool wear (C4–C7), mission
-  outcome classification (success / partial / failed).
-- **M5**: score penalty, payout, reputation, budget, HUD wiring.
+- **M3 (done)**: world, piloting, battery, tether, depth, collision, sonar contacts, cable inspection,
+  clock, terminal states, snapshot, score base. A sonar contact was `detected` and nothing more.
+- **M4 (domain done in this slice)**: `detected → diagnosed → repaired`, camera cone gate, repair progress
+  and tool wear (C4–C7), mission outcome classification (success / partial / aborted / failed), typed
+  contact payload, activated diagnosis/repair score weights. UI wiring is a separate issue (#23).
+- **M5**: score penalty, payout, reputation, budget, debrief, HUD wiring of the new counters.
 
 ### Balance note
 
