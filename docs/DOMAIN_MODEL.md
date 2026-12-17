@@ -2,10 +2,10 @@
 
 | Field | Value |
 | --- | --- |
-| Status | M1-Conception — ready for review |
+| Status | M3-Exploration — domain slice implemented, ready for review |
 | Version | 1.0.0 |
 | Owner | Maram Rachdi |
-| Last updated | 2026-12-08 |
+| Last updated | 2026-12-10 |
 | Source of truth for | entities, state machines, processes, constraints, levers, scoring |
 | Implemented in | `src/domain/` (pure TypeScript) |
 
@@ -27,6 +27,8 @@
 | Vessel | Tile `(2, 12)`, ROV home and recovery point |
 | Cable | Horizontal from `(4, 12)` to `(36, 12)`, 12 segments |
 | Depth | 20 m (surface) to 260 m (north trench) |
+| Depth model | `depth(y) = 260 − 10 · y`: row 0 is the trench, row 24 the shelf, so the 220 m rating blocks rows 0–3 |
+| Structures | 3 static rectangles off the cable row; entering one costs 10 hull and stops the move |
 | Current zones | 3 seeded rectangles with a drift vector |
 | Tick rate | 10 Hz (100 ms) |
 
@@ -128,6 +130,9 @@ next  = position + normalize(input) × step + currentDrift
 - If `distance(next, vessel) > tether`, the move is rejected on that axis.
 - If `depth(next) > depthRating`, the move is rejected.
 - Entering a structure tile costs 10 hull and stops the move.
+- Axes are resolved independently: when tether, depth or bounds reject one axis, the other axis still applies.
+- An idle tick inside a current zone still drifts: the ROV is carried by `drift` with no thrust.
+- Movement drain is `0.2 %` per tile/s of the active mode: eco 0.2, normal 0.4, boost 0.7 per tick.
 
 ### 6.2 Sonar
 
@@ -142,6 +147,8 @@ next  = position + normalize(input) × step + currentDrift
 - Cone: 90° around heading, range 2.5 tiles, line of sight not modelled in MVP.
 - A detected anomaly in the cone accumulates `diagnosisProgress`; at 3 ticks it becomes `diagnosed`.
 - A cable segment is `inspected` after 5 consecutive ticks with the camera on and the ROV within 2 tiles.
+- Every segment within 2 tiles accumulates. Segments are 2.67 tiles wide, so one camera position covers about three of them.
+- The 90° cone gate below applies to anomaly diagnosis (M4); M3 cable inspection uses range only, so the far end stays reachable at the tether limit.
 
 ### 6.4 Repair
 
@@ -220,6 +227,9 @@ net        = +2675
 
 Reputation: `clamp(round((score − 50) / 10), −5, +5)`.
 
+**M3 scope.** `scoreCableMission` returns the weighted base above with `diagnosis` and `repair` pinned to 0 until M4.
+The penalty, payout, reputation and budget update are M5's slice and are not implemented yet.
+
 ## 10. Determinism and randomness
 
 - PRNG: **Mulberry32** (`src/domain/random.ts`). The seed is normalized to an unsigned 32-bit integer
@@ -234,8 +244,11 @@ Reputation: `clamp(round((score − 50) / 10), −5, +5)`.
 - `phase` is `briefing` while `tick === 0`, `running` after the first tick, and `ended` once
   `isFinished` is true or `tick === maxTicks`. Actions dispatched during briefing are setup intents:
   they do not advance the clock.
+- `phase` is re-evaluated after every `dispatch`, so a decision that ends the run (recovering at the vessel) returns an `ended` snapshot immediately.
+- M-01 draws nothing during a tick. Generation runs once in `createCableMissionState`, in this order: 4 distinct anomaly segments, anomaly types, anomaly severities, then current zones.
 - Snapshots are fresh projections: mutating a returned snapshot never changes engine state.
 - The UI passes a seed per mission; the same seed is shown in the debrief for replay.
+- `createCableMission(seed)` owns generation, so the engine seed only has to be an integer for M-01.
 
 ## 11. Simplifications and fidelity log
 
@@ -260,3 +273,34 @@ Reputation: `clamp(round((score − 50) / 10), −5, +5)`.
 | Diagnosis | Identifying type and severity (camera) |
 | Tick | Atomic 100 ms simulation step; the only unit of time |
 | Snapshot | Immutable, framework-agnostic view of state for the UI |
+
+## 13. M3 implementation map
+
+| Rule | Module | Test |
+| --- | --- | --- |
+| Map, depth gradient, cable geometry, structures, current zones | `src/domain/world.ts` | `tests/unit/world.test.ts` |
+| ROV movement, speed modes, drift, axis resolution | `src/domain/scenarios/cableMission.ts` | `tests/unit/movement.test.ts` |
+| Battery, hull, deployment, recovery, abort, loss (C1, C9, C11) | `src/domain/scenarios/cableMission.ts` | `tests/unit/rov.test.ts` |
+| Sonar reveal, cost, cooldown | `src/domain/scenarios/cableMission.ts` | `tests/unit/sonar.test.ts` |
+| Camera inspection, light drain | `src/domain/scenarios/cableMission.ts` | `tests/unit/camera.test.ts` |
+| Mission clock, deadline, generation, score base (C8) | `src/domain/scenarios/cableMission.ts` | `tests/unit/cable-mission.test.ts` |
+| Full mission invariants and replay | — | `tests/integration/cable-mission.test.ts` |
+| Typed UI projection | `src/domain/snapshot.ts` | `tests/unit/rov.test.ts` (snapshot) |
+
+Tuning constants live next to the rules they drive: `SONAR_RANGE` 6, `SONAR_COST` 2, `SONAR_COOLDOWN_TICKS` 20,
+`INSPECTION_RANGE` 2, `INSPECTION_TICKS` 5, `LIGHT_DRAIN` 0.2, `IDLE_DRAIN` 0.05, `RECOVER_RADIUS` 1,
+`TETHER_RADIUS` 30, `ROV_DEPTH_RATING` 220, `CABLE_MISSION_MAX_TICKS` 600.
+
+### Milestone boundary
+
+- **M3 (this slice)**: world, piloting, battery, tether, depth, collision, sonar contacts, cable inspection,
+  clock, terminal states, snapshot, score base. A sonar contact is `detected` and nothing more.
+- **M4**: `detected → diagnosed → repaired`, camera cone gate, repair progress and tool wear (C4–C7), mission
+  outcome classification (success / partial / failed).
+- **M5**: score penalty, payout, reputation, budget, HUD wiring.
+
+### Balance note
+
+At normal speed a round trip from the vessel to the 30-tile tether limit and back costs more than 100 % battery
+(300 ticks × 0.45 %). The mission is therefore a one-way exploration with a planned recovery, not a loop.
+This is the difficulty question already open as `PRD.md` Q1 and is not changed by this slice.

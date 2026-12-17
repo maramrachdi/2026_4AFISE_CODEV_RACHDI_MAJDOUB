@@ -64,13 +64,16 @@ src/
     ├── random.ts             seeded Mulberry32
     ├── scoring.ts            clamp + weighted score
     ├── errors.ts             DomainError
+    ├── snapshot.ts           UI-safe mission projections (M3)
+    ├── world.ts              map, depth, cable, currents, structures (M3)
     └── scenarios/
-        ├── sandbox.ts        temporary engine scaffold (removed in M3)
+        ├── sandbox.ts        temporary engine scaffold (removed with the M3 UI slice)
         └── cableMission.ts   M-01 OCEAN TECH scenario (M3)
 ```
 
-The `game/` and `render/` folders are created in M2. Until then the sandbox scenario exercises the
-engine end to end.
+The `game/` and `render/` folders are created in M2. The sandbox scenario keeps exercising the engine
+end to end until the UI slice switches `GameShell` to `createCableMission(seed)`; removing it in the
+same PR as the domain would leave the build red, so the deletion travels with the UI change.
 
 ## 4. Domain contracts
 
@@ -95,8 +98,11 @@ interface Engine<S> {
 ```
 
 `Engine` owns the only mutable variables: `state`, `tick`, `finished`, and the RNG closure.
-`SimulationSnapshot.metrics` is replaced in M3 by a typed mission snapshot (ROV, anomalies, cable,
-clock) that the renderer consumes. The engine contract does not change.
+`SimulationSnapshot` is generic in its metrics (`SimulationSnapshot<M>`, defaulting to
+`Record<string, number>`) and carries an optional typed `mission` payload (ROV, cable, currents, vessel,
+contacts). `metrics` stays the flat HUD projection; `mission` is the world the renderer draws. The
+`DomainRules` and `Engine` signatures keep their shape, so existing scenarios compile unchanged
+(see ADR 009). `MissionSnapshot` lives in `src/domain/snapshot.ts`.
 
 ## 5. Tick model and game loop
 
@@ -193,3 +199,4 @@ Branch protection on `dev` and `main` requires the CI check and one teammate app
 | [006](adr/006-three-tier-branching.md) | `main` ← `dev` ← short-lived feature branches |
 | [007](adr/007-domain-neutral-scaffold.md) | Temporary scaffold while the domain was pending (superseded) |
 | [008](adr/008-ocean-tech-domain-and-canvas.md) | OCEAN TECH domain, Canvas 2D renderer, no backend |
+| [009](adr/009-typed-mission-snapshot.md) | Typed mission snapshot without breaking the engine contract |
