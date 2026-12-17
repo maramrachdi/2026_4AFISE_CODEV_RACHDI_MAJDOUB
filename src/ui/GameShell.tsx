@@ -23,6 +23,9 @@ const MISSION_STATUS_LABELS: Record<MissionStatus, string> = {
   planned: "Planned",
   active: "In progress",
   aborted: "Aborted",
+  success: "Success",
+  partial: "Partial",
+  failed: "Failed",
 };
 
 const ROV_STATUS_LABELS: Record<RovStatus, string> = {

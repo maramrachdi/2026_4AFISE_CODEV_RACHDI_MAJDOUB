@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Course | `2026_4AFISE_CODEV` — Human–AI Co-development |
-| Status | M1-Conception — ready for review |
-| Version | 1.0.0 |
+| Status | M4-Intervention — domain slice implemented, UI wiring pending |
+| Version | 1.1.0 |
 | Owner | Maram Rachdi (Domain & Documentation) |
-| Last updated | 2026-12-02 |
+| Last updated | 2026-12-17 |
 | Related | `docs/DOMAIN_MODEL.md`, `docs/ARCHITECTURE.md`, `docs/adr/` |
 
 ## 1. Vision
@@ -67,7 +67,7 @@ anomalies (corrosion, cracks, abrasion) are hidden along the cable with severity
 - Objective: inspect the cable, detect and diagnose anomalies, repair as many as possible.
 - Deadline: 600 ticks (60 s at 10 Hz).
 - Reward: 5 000 credits; operating cost: 800 credits.
-- Success: at least 75 % of anomalies repaired **and** ROV recovered.
+- Success: at least 75 % of anomalies repaired (3 of 4) **and** ROV recovered.
 
 ### M-02 — Pipeline repair (post-MVP)
 
@@ -182,10 +182,13 @@ Reputation delta: `round((score − 50) / 10)`, clamped to `[-5, +5]`.
 
 | End state | Condition | Result |
 | --- | --- | --- |
-| Success | All anomalies repaired and ROV recovered | Full payout, reputation gain |
+| Success | At least 75 % (3 of 4) anomalies repaired **and** ROV recovered | Full payout, reputation gain |
 | Partial | Deadline reached or ROV recovered with unresolved anomalies | Score computed, payout scaled |
 | Aborted | Player aborts and recovers | Score with −15 penalty |
-| ROV lost | Battery 0 or hull 0 away from the vessel | Mission failed, no payout, reputation −5 |
+| Failed | Battery 0 or hull 0 away from the vessel | No payout, reputation −5 |
+
+Precedence when several conditions apply: `failed` > `aborted` > `success` > `partial`. The terminal
+status is frozen by the domain in the same tick that ends the mission; the UI only reads it.
 
 ## 11. MVP scope
 
@@ -235,4 +238,4 @@ Reputation delta: `round((score − 50) / 10)`, clamped to `[-5, +5]`.
 | --- | --- | --- |
 | Q1 | Are 4 anomalies and 600 ticks the right difficulty? | Both |
 | Q2 | Should repair be interrupted by current drift? | Both |
-| Q3 | Is the 75 % repair threshold for success too strict? | Both |
+| Q3 | Is the 75 % repair threshold for success too strict? | Both — kept at 3 of 4 for M4; revisit after playtest |

@@ -2,10 +2,10 @@
 
 | Field | Value |
 | --- | --- |
-| Status | M3-Exploration — domain slice implemented, ready for review |
-| Version | 1.0.0 |
+| Status | M4-Intervention — domain slice implemented, UI wiring pending |
+| Version | 1.1.0 |
 | Owner | Maram Rachdi |
-| Last updated | 2026-12-10 |
+| Last updated | 2026-12-17 |
 | Source of truth for | entities, state machines, processes, constraints, levers, scoring |
 | Implemented in | `src/domain/` (pure TypeScript) |
 
@@ -46,7 +46,9 @@ Positions are floating-point tile coordinates. A tile is rendered as 24 × 24 px
 | Anomaly | id, type, severity, position, status, diagnosisProgress, repairProgress | severity 1–3; status hidden → detected → diagnosed → repaired / missed | 4 seeded anomalies |
 | Environment | current zones, depth bands, visibility | drift 0.05–0.15 tiles/tick | seeded |
 
-Anomaly types: `corrosion`, `crack`, `abrasion`. Severity drives repair time and tool wear.
+Anomaly types: `corrosion`, `crack`, `abrasion`. Severity drives repair time and tool wear. The
+`missed` state is terminal bookkeeping for revealed contacts left unresolved; M4 does not invent it
+for hidden anomalies and never serialises hidden anomalies.
 
 ## 4. State machines
 
@@ -89,8 +91,8 @@ stateDiagram-v2
 stateDiagram-v2
     [*] --> Planned
     Planned --> Active: deploy
-    Active --> Success: all anomalies repaired and ROV recovered
-    Active --> Partial: deadline reached or recovered with anomalies left
+    Active --> Success: >= 75% (3/4) repaired and ROV recovered
+    Active --> Partial: deadline reached or recovered with unresolved anomalies
     Active --> Aborted: abort and recover
     Active --> Failed: ROV lost
     Success --> [*]
@@ -98,6 +100,10 @@ stateDiagram-v2
     Aborted --> [*]
     Failed --> [*]
 ```
+
+The outcome is assigned once, when the ROV is recovered or lost or the deadline is reached, and is
+then frozen in the snapshot. Precedence: `failed` > `aborted` > `success` > `partial`. The earlier
+"all anomalies repaired" wording in §10 of the PRD was inconsistent with §5; both now use 3 of 4.
 
 ## 5. Tick pipeline
 
@@ -145,24 +151,29 @@ next  = position + normalize(input) × step + currentDrift
 
 - Toggle costs nothing; while on, drains 0.2 battery/tick.
 - Cone: 90° around heading, range 2.5 tiles, line of sight not modelled in MVP.
-- A detected anomaly in the cone accumulates `diagnosisProgress`; at 3 ticks it becomes `diagnosed`.
+- A detected anomaly in the cone accumulates `diagnosisProgress`; at 3 consecutive ticks it becomes `diagnosed`.
+- Leaving the cone, switching the camera off or leaving the 2.5-tile range resets `diagnosisProgress` to 0.
+- `type` and `severity` enter the snapshot only when the contact is `diagnosed`; a `detected` contact remains position-only.
 - A cable segment is `inspected` after 5 consecutive ticks with the camera on and the ROV within 2 tiles.
 - Every segment within 2 tiles accumulates. Segments are 2.67 tiles wide, so one camera position covers about three of them.
-- The 90° cone gate below applies to anomaly diagnosis (M4); M3 cable inspection uses range only, so the far end stays reachable at the tether limit.
+- The 90° cone gate applies to anomaly diagnosis; cable inspection uses range only, so the far end stays reachable at the tether limit.
 
 ### 6.4 Repair
 
-- Requires: anomaly `diagnosed`, distance ≤ 1 tile, tool ≥ 5 × severity.
-- `repairProgress` increases by 1 per tick; completion at `10 × severity` ticks.
-- Drains 0.8 battery/tick and 5 × severity tool durability on completion.
-- Only one repair may progress per tick.
-- Leaving range before completion resets `repairProgress` to 0.
+- A single `repair` intent selects the nearest `diagnosed` anomaly within 1 tile with tool ≥ 5 × severity.
+- Requires: anomaly `diagnosed`, distance ≤ 1 tile, tool ≥ 5 × severity. Invalid targets throw `DomainError`.
+- Once selected, progress advances automatically: `repairProgress` increases by 1 per tick while in range; completion at `10 × severity` ticks.
+- Drains 0.8 battery/tick and 5 × severity tool durability on completion (clamped to 0).
+- Only one repair may progress per tick; a second `repair` intent is rejected until the slot is free.
+- Leaving range before completion resets `repairProgress` to 0 and releases the target.
+- A completed anomaly becomes `repaired`; type and severity are visible in the snapshot.
 
 ### 6.5 Deployment, recovery and abort
 
 - `deploy`: only from `docked`, moves the ROV to the vessel tile, starts the mission clock.
 - `recover`: only within 1 tile of the vessel; ends the mission (`success`, `partial` or `aborted`).
-- `abort`: sets the mission to `aborted`; the ROV must still return to the vessel to be recovered.
+- `abort`: sets the mission intent to `aborted`; the ROV must still return to the vessel to be recovered.
+- ROV loss or the deadline also ends the run (`failed` or `partial`); the domain freezes the outcome.
 
 ## 7. Constraints
 
@@ -171,15 +182,16 @@ next  = position + normalize(input) × step + currentDrift
 | C1 | `0 ≤ battery ≤ 100` | clamp after every drain | `rov.test.ts` |
 | C2 | Tether ≤ 30 tiles | movement rejected | `movement.test.ts` |
 | C3 | Depth ≤ 220 m | movement rejected | `movement.test.ts` |
-| C4 | Repair requires `diagnosed` | action rejected | `repair.test.ts` |
-| C5 | Repair range ≤ 1 tile | progress paused | `repair.test.ts` |
-| C6 | Tool ≥ 5 × severity | action rejected | `repair.test.ts` |
-| C7 | One repair per tick | single progress slot | `repair.test.ts` |
-| C8 | Clock ≤ 600 ticks | mission ends | `mission.test.ts` |
-| C9 | `0 ≤ hull ≤ 100` | clamp; 0 loses the ROV | `rov.test.ts` |
-| C10 | Budget ≥ 0 | mission cannot start | `company.test.ts` |
-| C11 | ROV lost away from vessel at battery/hull 0 | terminal state | `mission.test.ts` |
-| C12 | Same seed + intents ⇒ same snapshots | seeded RNG only | `determinism.test.ts` |
+| C4 | Repair requires `diagnosed` | action rejected | `repair.test.ts` ✅ |
+| C5 | Repair range ≤ 1 tile | progress reset and target released | `repair.test.ts` ✅ |
+| C6 | Tool ≥ 5 × severity | action rejected | `repair.test.ts` ✅ |
+| C7 | One repair per tick | single progress slot | `repair.test.ts` ✅ |
+| C8 | Clock ≤ 600 ticks | mission ends | `mission.test.ts` ✅ |
+| C9 | `0 ≤ hull ≤ 100` | clamp; 0 loses the ROV | `rov.test.ts` ✅ |
+| C10 | Budget ≥ 0 | mission cannot start | `company.test.ts` (M5) |
+| C11 | ROV lost away from vessel at battery/hull 0 | terminal state | `mission.test.ts` ✅ |
+| C12 | Same seed + intents ⇒ same snapshots | seeded RNG only | `determinism.test.ts` ✅ |
+| C13 | Diagnosis after 3 consecutive camera ticks in the 90° cone | progress reset outside cone | `diagnosis.test.ts` ✅ |
 
 ## 8. Management levers
 
@@ -227,8 +239,9 @@ net        = +2675
 
 Reputation: `clamp(round((score − 50) / 10), −5, +5)`.
 
-**M3 scope.** `scoreCableMission` returns the weighted base above with `diagnosis` and `repair` pinned to 0 until M4.
-The penalty, payout, reputation and budget update are M5's slice and are not implemented yet.
+**M4 scope.** `scoreCableMission` returns the weighted base above with `diagnosis` and `repair`
+computed from the domain state. The penalty, payout, reputation and budget update remain M5's slice
+and are not implemented yet.
 
 ## 10. Determinism and randomness
 
@@ -249,6 +262,8 @@ The penalty, payout, reputation and budget update are M5's slice and are not imp
 - Snapshots are fresh projections: mutating a returned snapshot never changes engine state.
 - The UI passes a seed per mission; the same seed is shown in the debrief for replay.
 - `createCableMission(seed)` owns generation, so the engine seed only has to be an integer for M-01.
+- M4 freezes the mission outcome (`success` / `partial` / `aborted` / `failed`) in the same tick that
+  ends the run. `failed` beats `aborted`, which beats `success`, which beats `partial`.
 
 ## 11. Simplifications and fidelity log
 
@@ -260,6 +275,7 @@ The penalty, payout, reputation and budget update are M5's slice and are not imp
 | S4 | Manipulator dynamics | Fixed repair duration per severity | Repair feels abstract | M4 review |
 | S5 | Fatigue and human factors | Not modelled | No crew management | Out of scope |
 | S6 | Weather and vessel motion | Not modelled | Launch/recovery always possible | Out of scope |
+| S7 | Terminal `missed` anomaly status | Not serialised; hidden anomalies stay hidden and revealed unresolved contacts keep their last visible state | Debrief cannot list missed faults yet | M5 debrief |
 
 ## 12. Glossary
 
