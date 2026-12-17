@@ -100,7 +100,9 @@ interface Engine<S> {
 `Record<string, number>`) and carries an optional typed `mission` payload (ROV, cable, currents, vessel,
 contacts). `metrics` stays the flat HUD projection; `mission` is the world the renderer draws. The
 `DomainRules` and `Engine` signatures keep their shape, so existing scenarios compile unchanged
-(see ADR 009). `MissionSnapshot` lives in `src/domain/snapshot.ts`.
+(see ADR 009). `MissionSnapshot` lives in `src/domain/snapshot.ts`. Its `contacts` union is
+position-only while `detected`; a `diagnosed` contact carries type, severity and repair progress, and
+a `repaired` contact carries type and severity. Hidden anomalies are never projected.
 
 ## 5. Tick model and game loop
 
@@ -198,3 +200,4 @@ Branch protection on `dev` and `main` requires the CI check and one teammate app
 | [007](adr/007-domain-neutral-scaffold.md) | Temporary scaffold while the domain was pending (superseded) |
 | [008](adr/008-ocean-tech-domain-and-canvas.md) | OCEAN TECH domain, Canvas 2D renderer, no backend |
 | [009](adr/009-typed-mission-snapshot.md) | Typed mission snapshot without breaking the engine contract |
+| [010](adr/010-m4-intervention.md) | Repair intent, anti-leak contact payload and mission outcome classification |

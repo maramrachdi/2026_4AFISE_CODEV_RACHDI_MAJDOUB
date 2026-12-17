@@ -129,7 +129,7 @@ describe("hull (constraint C9)", () => {
     const state = deployed({ hull: 5, position: { x: 8.9, y: 5.5 } });
     const next = stepCableMission({
       ...state,
-      intents: { move: { x: 1, y: 0 }, ping: false },
+      intents: { move: { x: 1, y: 0 }, ping: false, repairTargetId: null },
     });
 
     expect(next.rov.hull).toBe(0);
@@ -151,7 +151,10 @@ describe("constraint C11 — ROV lost away from the vessel", () => {
 
   it("loses the ROV when the hull is destroyed away from home", () => {
     const state = deployed({ hull: 5, position: { x: 8.9, y: 5.5 } });
-    const collided = stepCableMission({ ...state, intents: { move: { x: 1, y: 0 }, ping: false } });
+    const collided = stepCableMission({
+      ...state,
+      intents: { move: { x: 1, y: 0 }, ping: false, repairTargetId: null },
+    });
 
     expect(collided.rov.status).toBe("lost");
   });
@@ -170,6 +173,8 @@ describe("snapshot projection", () => {
       inspectedSegments: 0,
       totalSegments: 12,
       detectedAnomalies: 0,
+      diagnosedAnomalies: 0,
+      repairedAnomalies: 0,
       totalAnomalies: 4,
     });
     expect(snapshot.mission?.columns).toBe(40);

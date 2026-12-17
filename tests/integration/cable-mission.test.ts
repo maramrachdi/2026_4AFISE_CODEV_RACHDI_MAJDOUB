@@ -100,6 +100,8 @@ describe("M-01 exploration run", () => {
     const back = run(home, 12);
 
     expect(back.rov.status).toBe("recovered");
+    expect(back.mission.status).toBe("partial");
+    expect(toCableSnapshot(back).mission?.status).toBe("partial");
   });
 
   it("replays the same snapshots for the same seed and intents", () => {
@@ -117,6 +119,45 @@ describe("M-01 exploration run", () => {
     const score = engine.score();
     expect(score.total).toBeGreaterThanOrEqual(0);
     expect(score.total).toBeLessThanOrEqual(100);
+    expect(score.components.map((component) => component.key)).toEqual([
+      "coverage",
+      "detection",
+      "diagnosis",
+      "repair",
+      "efficiency",
+    ]);
     expect(engine.snapshot().metrics.clock).toBe(30);
+  });
+
+  it("replays a diagnosed and repaired contact through the typed snapshot", () => {
+    const base = applyCableAction(
+      { ...createCableMissionState(7), currents: [] },
+      { type: "deploy" },
+    );
+    const target = base.anomalies[0];
+    if (!target) {
+      throw new Error("the mission generated no anomaly");
+    }
+    const prepared: CableMissionState = {
+      ...base,
+      rov: { ...base.rov, position: { ...target.position } },
+      anomalies: base.anomalies.map((anomaly) =>
+        anomaly.id === target.id
+          ? { ...anomaly, status: "diagnosed" as const, diagnosisProgress: 3 }
+          : anomaly,
+      ),
+    };
+    const withCamera = applyCableAction(prepared, { type: "toggleCamera" });
+    const diagnosed = run(withCamera, 3);
+    const cameraOff = applyCableAction(diagnosed, { type: "toggleCamera" });
+    const repairing = applyCableAction(cameraOff, { type: "repair" });
+    const repaired = run(repairing, 10 * target.severity + 1);
+    const snapshot = toCableSnapshot(repaired);
+    const contact = snapshot.mission?.contacts.find((item) => item.id === target.id);
+
+    expect(snapshot.metrics.diagnosedAnomalies).toBe(1);
+    expect(snapshot.metrics.repairedAnomalies).toBe(1);
+    expect(contact?.status).toBe("repaired");
+    expect(snapshot.mission?.contacts.every((item) => item.status !== "detected")).toBe(true);
   });
 });

@@ -121,11 +121,26 @@ describe("M-01 score", () => {
     expect(cableMetrics(inspected).inspectedSegments).toBe(12);
   });
 
-  it("keeps diagnosis and repair at zero until M4", () => {
-    const breakdown = createCableMission(1).score(deployed());
+  it("scores diagnosis and repair from the domain state (M4)", () => {
+    const state = deployed();
+    const [first, second, third, fourth] = state.anomalies;
+    if (!first || !second || !third || !fourth) {
+      throw new Error("the mission generated no anomaly");
+    }
+    const advanced: CableMissionState = {
+      ...state,
+      anomalies: [
+        { ...first, status: "diagnosed" },
+        { ...second, status: "diagnosed" },
+        { ...third, status: "repaired" },
+        { ...fourth, status: "hidden" },
+      ],
+    };
+    const breakdown = createCableMission(1).score(advanced);
 
-    expect(breakdown.components.find((component) => component.key === "diagnosis")?.value).toBe(0);
-    expect(breakdown.components.find((component) => component.key === "repair")?.value).toBe(0);
+    expect(breakdown.components.find((component) => component.key === "diagnosis")?.value).toBe(75);
+    expect(breakdown.components.find((component) => component.key === "repair")?.value).toBe(25);
+    expect(cableMetrics(advanced)).toMatchObject({ diagnosedAnomalies: 3, repairedAnomalies: 1 });
   });
 });
 

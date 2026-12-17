@@ -3,6 +3,7 @@ import { createRandomSource } from "../random";
 import { clamp, weightedScore } from "../scoring";
 import type {
   AnomalyType,
+  ContactSnapshot,
   MissionMetrics,
   MissionSnapshot,
   MissionStatus,
@@ -36,12 +37,12 @@ import {
 } from "../world";
 
 /**
- * M-01 — cable inspection (`docs/PRD.md` §5), M3 slice: world, ROV piloting,
- * battery, tether, sonar and camera.
+ * M-01 — cable inspection (`docs/PRD.md` §5), M4 slice: diagnosis, repair and
+ * mission outcome on top of the M3 world, piloting, battery, sonar and camera.
  *
- * Deliberately out of scope in this slice: diagnosis and repair progress
- * (M4), budget, payout and reputation (M5). Those rules stay documented in
- * `docs/DOMAIN_MODEL.md` and are not invented here.
+ * Deliberately out of scope: penalty, payout, reputation and budget (M5).
+ * Those rules stay documented in `docs/DOMAIN_MODEL.md` and are not invented
+ * here.
  */
 
 export const CABLE_MISSION_ID = "ocean-tech/m01-cable-inspection";
@@ -57,6 +58,12 @@ export const CAMERA_CONE_DEGREES = 90;
 export const CAMERA_RANGE = 2.5;
 export const INSPECTION_RANGE = 2;
 export const INSPECTION_TICKS = 5;
+export const DIAGNOSIS_TICKS = 3;
+export const REPAIR_RANGE = 1;
+export const REPAIR_TICKS_PER_SEVERITY = 10;
+export const REPAIR_TOOL_WEAR_PER_SEVERITY = 5;
+export const REPAIR_BATTERY_DRAIN = 0.8;
+export const SUCCESS_REPAIR_RATIO = 0.75;
 export const LIGHT_DRAIN = 0.2;
 export const IDLE_DRAIN = 0.05;
 export const STRUCTURE_HULL_DAMAGE = 10;
@@ -79,7 +86,11 @@ export interface AnomalyState {
   readonly type: AnomalyType;
   readonly severity: number;
   readonly position: Vec2;
-  readonly status: "hidden" | "detected";
+  readonly status: "hidden" | "detected" | "diagnosed" | "repaired";
+  /** Consecutive camera ticks inside the cone (DOMAIN_MODEL §6.3). */
+  readonly diagnosisProgress: number;
+  /** Ticks of arm work already done (DOMAIN_MODEL §6.4). */
+  readonly repairProgress: number;
 }
 
 export interface CableSegmentState {
@@ -93,6 +104,8 @@ export interface Intents {
   /** Held direction, each component in `-1..1`; `(0, 0)` means no thrust. */
   readonly move: Vec2;
   readonly ping: boolean;
+  /** At most one arm target progresses per tick (C7); `null` means idle. */
+  readonly repairTargetId: string | null;
 }
 
 export interface RovState {
@@ -183,6 +196,8 @@ function createAnomalies(random: () => number): readonly AnomalyState[] {
     severity: 1 + Math.floor(random() * 3),
     position: segmentCenter(segmentIndex),
     status: "hidden",
+    diagnosisProgress: 0,
+    repairProgress: 0,
   }));
 }
 
@@ -192,7 +207,7 @@ export function createCableMissionState(seed: number): CableMissionState {
 
   return {
     rov: initialRov(),
-    intents: { move: { x: 0, y: 0 }, ping: false },
+    intents: { move: { x: 0, y: 0 }, ping: false, repairTargetId: null },
     cable: initialSegments(),
     anomalies: createAnomalies(random),
     currents: createCurrentZones(random),
@@ -279,10 +294,10 @@ export function applyCableAction(state: CableMissionState, action: DomainAction)
       assertNoPayload(action);
       requirePilotable(state.rov, "recover");
       const atVessel = distance(state.rov.position, VESSEL) <= RECOVER_RADIUS;
-      return {
+      return withOutcome({
         ...state,
         rov: { ...state.rov, status: atVessel ? "recovered" : "returning" },
-      };
+      });
     }
 
     case "abort": {
@@ -323,6 +338,21 @@ export function applyCableAction(state: CableMissionState, action: DomainAction)
       assertNoPayload(action);
       requirePilotable(state.rov, "use the camera");
       return { ...state, rov: { ...state.rov, cameraOn: !state.rov.cameraOn } };
+    }
+
+    case "repair": {
+      assertNoPayload(action);
+      requirePilotable(state.rov, "repair");
+      if (state.intents.repairTargetId !== null) {
+        throw new DomainError("a repair is already in progress (constraint C7)");
+      }
+      const target = nearestRepairable(state);
+      if (!target) {
+        throw new DomainError(
+          "repair needs a diagnosed anomaly within 1 tile and tool >= 5 x severity",
+        );
+      }
+      return { ...state, intents: { ...state.intents, repairTargetId: target.id } };
     }
 
     default:
@@ -435,6 +465,182 @@ function inspectCable(
   });
 }
 
+/** Total arm ticks needed for an anomaly (`DOMAIN_MODEL.md` §6.4). */
+export function repairTicksRequired(severity: number): number {
+  return REPAIR_TICKS_PER_SEVERITY * severity;
+}
+
+/** Tool wear applied when a repair completes (`DOMAIN_MODEL.md` §6.4). */
+export function repairToolWear(severity: number): number {
+  return REPAIR_TOOL_WEAR_PER_SEVERITY * severity;
+}
+
+function nearestRepairable(state: CableMissionState): AnomalyState | undefined {
+  return state.anomalies
+    .filter(
+      (anomaly) =>
+        anomaly.status === "diagnosed" &&
+        distance(anomaly.position, state.rov.position) <= REPAIR_RANGE &&
+        state.rov.tool >= repairToolWear(anomaly.severity),
+    )
+    .sort((left, right) => {
+      const byDistance =
+        distance(left.position, state.rov.position) - distance(right.position, state.rov.position);
+      return byDistance === 0 ? left.id.localeCompare(right.id) : byDistance;
+    })[0];
+}
+
+/** 90° cone around the ROV heading, `|angle| <= 45°` (DOMAIN_MODEL §6.3). */
+function isInsideCameraCone(from: Vec2, heading: Vec2, target: Vec2): boolean {
+  const dx = target.x - from.x;
+  const dy = target.y - from.y;
+  const length = Math.hypot(dx, dy);
+  if (length === 0) {
+    return true;
+  }
+  const headingLength = Math.hypot(heading.x, heading.y);
+  if (headingLength === 0) {
+    return false;
+  }
+  const cosine = (dx * heading.x + dy * heading.y) / (length * headingLength);
+  return cosine >= Math.cos((CAMERA_CONE_DEGREES / 2) * (Math.PI / 180));
+}
+
+/**
+ * Three consecutive camera ticks inside the cone diagnose a contact. Turning
+ * the light off or leaving the cone resets the streak (DOMAIN_MODEL §6.3).
+ */
+function diagnoseAnomalies(
+  anomalies: readonly AnomalyState[],
+  rov: RovState,
+  cameraOn: boolean,
+): readonly AnomalyState[] {
+  return anomalies.map((anomaly) => {
+    if (anomaly.status !== "detected") {
+      return anomaly;
+    }
+    const visible =
+      cameraOn &&
+      distance(anomaly.position, rov.position) <= CAMERA_RANGE &&
+      isInsideCameraCone(rov.position, rov.heading, anomaly.position);
+    if (!visible) {
+      return anomaly.diagnosisProgress === 0
+        ? anomaly
+        : { ...anomaly, diagnosisProgress: 0 };
+    }
+    const diagnosisProgress = anomaly.diagnosisProgress + 1;
+    return diagnosisProgress >= DIAGNOSIS_TICKS
+      ? { ...anomaly, status: "diagnosed" as const, diagnosisProgress: DIAGNOSIS_TICKS }
+      : { ...anomaly, diagnosisProgress };
+  });
+}
+
+interface RepairOutcome {
+  readonly anomalies: readonly AnomalyState[];
+  readonly battery: number;
+  readonly tool: number;
+  readonly targetId: string | null;
+}
+
+/** One repair slot per tick; leaving range resets the progress (C5–C7). */
+function advanceRepair(
+  state: CableMissionState,
+  position: Vec2,
+  battery: number,
+): RepairOutcome {
+  let targetId = state.intents.repairTargetId;
+  if (targetId === null) {
+    return { anomalies: state.anomalies, battery, tool: state.rov.tool, targetId: null };
+  }
+
+  const target = state.anomalies.find((anomaly) => anomaly.id === targetId);
+  if (!target || target.status !== "diagnosed") {
+    return { anomalies: state.anomalies, battery, tool: state.rov.tool, targetId: null };
+  }
+  if (distance(target.position, position) > REPAIR_RANGE) {
+    return {
+      anomalies: state.anomalies.map((anomaly) =>
+        anomaly.id === targetId && anomaly.repairProgress !== 0
+          ? { ...anomaly, repairProgress: 0 }
+          : anomaly,
+      ),
+      battery,
+      tool: state.rov.tool,
+      targetId: null,
+    };
+  }
+
+  const needed = repairTicksRequired(target.severity);
+  const repairProgress = target.repairProgress + 1;
+  const drained = battery - REPAIR_BATTERY_DRAIN;
+  if (repairProgress >= needed) {
+    return {
+      anomalies: state.anomalies.map((anomaly) =>
+        anomaly.id === targetId
+          ? { ...anomaly, status: "repaired" as const, repairProgress: needed }
+          : anomaly,
+      ),
+      battery: drained,
+      tool: clamp(state.rov.tool - repairToolWear(target.severity), 0, 100),
+      targetId: null,
+    };
+  }
+  return {
+    anomalies: state.anomalies.map((anomaly) =>
+      anomaly.id === targetId ? { ...anomaly, repairProgress } : anomaly,
+    ),
+    battery: drained,
+    tool: state.rov.tool,
+    targetId,
+  };
+}
+
+export function repairedCount(anomalies: readonly AnomalyState[]): number {
+  return anomalies.filter((anomaly) => anomaly.status === "repaired").length;
+}
+
+export function diagnosedCount(anomalies: readonly AnomalyState[]): number {
+  return anomalies.filter(
+    (anomaly) => anomaly.status === "diagnosed" || anomaly.status === "repaired",
+  ).length;
+}
+
+/**
+ * Terminal classification (`DOMAIN_MODEL.md` §4.3). A lost ROV always fails;
+ * an abort intent survives until recovery; otherwise three of four repairs
+ * plus recovery is a success, anything else is partial.
+ */
+export function classifyMission(state: CableMissionState): MissionStatus {
+  if (state.rov.status === "lost") {
+    return "failed";
+  }
+  if (state.mission.status === "aborted") {
+    return "aborted";
+  }
+  if (
+    state.rov.status === "recovered" &&
+    repairedCount(state.anomalies) / ANOMALY_COUNT >= SUCCESS_REPAIR_RATIO
+  ) {
+    return "success";
+  }
+  return "partial";
+}
+
+/** Freezes the outcome as soon as the run is over, so the snapshot shows it. */
+export function withOutcome(state: CableMissionState): CableMissionState {
+  const terminal =
+    state.rov.status === "recovered" ||
+    state.rov.status === "lost" ||
+    state.mission.clock >= state.mission.deadline;
+  if (!terminal) {
+    return state;
+  }
+  const status = classifyMission(state);
+  return status === state.mission.status
+    ? state
+    : { ...state, mission: { ...state.mission, status } };
+}
+
 function isResting(status: RovStatus): boolean {
   return status === DOCKED || status === "recovered" || status === "lost";
 }
@@ -456,6 +662,8 @@ export function stepCableMission(state: CableMissionState): CableMissionState {
   let cooldown = Math.max(0, state.rov.sonarCooldown - 1);
   let anomalies = state.anomalies;
   let cable = state.cable;
+  let tool = state.rov.tool;
+  let repairTargetId = state.intents.repairTargetId;
 
   // 3. Sonar: the dispatch already validated cooldown and battery.
   let pinged = false;
@@ -466,11 +674,19 @@ export function stepCableMission(state: CableMissionState): CableMissionState {
     pinged = true;
   }
 
-  // 4. Camera: light drain, cable inspection.
+  // 4. Camera: light drain, cable inspection and anomaly diagnosis.
   if (state.rov.cameraOn) {
     battery -= LIGHT_DRAIN;
   }
   cable = inspectCable(cable, move.rov.position, state.rov.cameraOn);
+  anomalies = diagnoseAnomalies(anomalies, move.rov, state.rov.cameraOn);
+
+  // 5. Arm: one repair slot, range and tool checks (C4–C7).
+  const repair = advanceRepair({ ...state, anomalies }, move.rov.position, battery);
+  anomalies = repair.anomalies;
+  battery = repair.battery;
+  tool = repair.tool;
+  repairTargetId = repair.targetId;
 
   // 6. Battery: idle + movement, clamped to [0, 100] (constraint C1).
   battery -= IDLE_DRAIN;
@@ -496,14 +712,14 @@ export function stepCableMission(state: CableMissionState): CableMissionState {
     status = atVessel ? "recovered" : "lost";
   }
 
-  return {
+  return withOutcome({
     ...state,
-    rov: { ...move.rov, battery, hull, status, sonarCooldown: cooldown },
-    intents: { move: state.intents.move, ping: false },
+    rov: { ...move.rov, battery, hull, tool, status, sonarCooldown: cooldown },
+    intents: { move: state.intents.move, ping: false, repairTargetId },
     anomalies,
     cable,
     mission: { ...state.mission, clock },
-  };
+  });
 }
 
 export function isCableMissionFinished(state: CableMissionState): boolean {
@@ -528,6 +744,8 @@ export function cableMetrics(state: CableMissionState): MissionMetrics {
     inspectedSegments,
     totalSegments: CABLE_SEGMENTS,
     detectedAnomalies,
+    diagnosedAnomalies: diagnosedCount(state.anomalies),
+    repairedAnomalies: repairedCount(state.anomalies),
     totalAnomalies: ANOMALY_COUNT,
   };
 }
@@ -568,15 +786,36 @@ function toMissionPayload(state: CableMissionState): MissionSnapshot {
       sonarCooldown: rov.sonarCooldown,
       depthRating: rov.depthRating,
     },
-    // Anti-leak: only revealed contacts leave the domain (ARCHITECTURE.md §6).
-    contacts: state.anomalies
-      .filter((anomaly) => anomaly.status === "detected")
-      .map((anomaly) => ({
+    // Anti-leak: hidden anomalies never leave the domain, and a detected
+    // contact stays position-only until the camera has diagnosed it (§6).
+    contacts: state.anomalies.flatMap((anomaly): readonly ContactSnapshot[] => {
+      const base = {
         id: anomaly.id,
         x: anomaly.position.x,
         y: anomaly.position.y,
-        status: "detected" as const,
-      })),
+      };
+      switch (anomaly.status) {
+        case "hidden":
+          return [];
+        case "detected":
+          return [{ ...base, status: "detected" }];
+        case "diagnosed":
+          return [
+            {
+              ...base,
+              status: "diagnosed",
+              type: anomaly.type,
+              severity: anomaly.severity,
+              repairProgress: anomaly.repairProgress,
+              repairTicksRequired: repairTicksRequired(anomaly.severity),
+            },
+          ];
+        case "repaired":
+          return [
+            { ...base, status: "repaired", type: anomaly.type, severity: anomaly.severity },
+          ];
+      }
+    }),
     clock: state.mission.clock,
     deadline: state.mission.deadline,
     status: state.mission.status,
@@ -584,9 +823,8 @@ function toMissionPayload(state: CableMissionState): MissionSnapshot {
 }
 
 /**
- * M3 reports the documented weighted base score (`DOMAIN_MODEL` §9). Diagnosis
- * and repair weights stay at 0 until M4; the penalty, payout and reputation of
- * §9 are M5's slice, not this one.
+ * M4 reports the documented weighted base score (`DOMAIN_MODEL` §9). The
+ * penalty, payout and reputation of §9 are M5's slice, not this one.
  */
 export function scoreCableMission(state: CableMissionState): ScoreBreakdown {
   const inspected = state.cable.filter((segment) => segment.inspected).length;
@@ -599,8 +837,8 @@ export function scoreCableMission(state: CableMissionState): ScoreBreakdown {
   return weightedScore([
     { key: "coverage", value: (inspected / CABLE_SEGMENTS) * 100, weight: 0.3 },
     { key: "detection", value: (detected / ANOMALY_COUNT) * 100, weight: 0.25 },
-    { key: "diagnosis", value: 0, weight: 0.2 },
-    { key: "repair", value: 0, weight: 0.15 },
+    { key: "diagnosis", value: (diagnosedCount(state.anomalies) / ANOMALY_COUNT) * 100, weight: 0.2 },
+    { key: "repair", value: (repairedCount(state.anomalies) / ANOMALY_COUNT) * 100, weight: 0.15 },
     { key: "efficiency", value: efficiency, weight: 0.1 },
   ]);
 }

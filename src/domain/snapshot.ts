@@ -6,7 +6,8 @@
  * a snapshot is a read-only view the renderer and the HUD are allowed to draw.
  *
  * Anti-leak rule (`ARCHITECTURE.md` §6): hidden anomalies are never part of a
- * snapshot. A contact only exists once sonar has revealed it.
+ * snapshot. A contact only exists once sonar has revealed it, and its type and
+ * severity stay hidden until the camera has diagnosed it (M4).
  */
 
 /** Tile-space position; the map origin is top-left, `x` east and `y` south. */
@@ -25,13 +26,19 @@ export type RovStatus =
   | "recovered"
   | "lost";
 
-/** M3 only knows `aborted`; success/partial/failed classification is M4. */
-export type MissionStatus = "planned" | "active" | "aborted";
+/** Terminal outcomes are assigned when the ROV is recovered, lost or the clock expires (M4). */
+export type MissionStatus =
+  | "planned"
+  | "active"
+  | "aborted"
+  | "success"
+  | "partial"
+  | "failed";
 
 export type AnomalyType = "corrosion" | "crack" | "abrasion";
 
-/** Sonar detection is the only contact state exposed in M3 (diagnosis is M4). */
-export type ContactStatus = "detected";
+/** A contact is revealed by sonar, then identified by the camera, then repaired. */
+export type ContactStatus = "detected" | "diagnosed" | "repaired";
 
 /**
  * Flat numbers for the React HUD (`docs/PRD.md` §7).
@@ -48,6 +55,8 @@ export type MissionMetrics = {
   readonly inspectedSegments: number;
   readonly totalSegments: number;
   readonly detectedAnomalies: number;
+  readonly diagnosedAnomalies: number;
+  readonly repairedAnomalies: number;
   readonly totalAnomalies: number;
 };
 
@@ -92,13 +101,31 @@ export interface StructureSnapshot {
   readonly height: number;
 }
 
-/** A sonar contact: position only, never type or severity (`PRD.md` §8.3). */
-export interface ContactSnapshot {
+interface ContactBase {
   readonly id: string;
   readonly x: number;
   readonly y: number;
-  readonly status: ContactStatus;
 }
+
+/**
+ * A sonar contact carries position only until the camera has identified it
+ * (`PRD.md` §8.3, anti-leak rule in `ARCHITECTURE.md` §6). Type, severity and
+ * repair progress are present only once diagnosis happened.
+ */
+export type ContactSnapshot =
+  | (ContactBase & { readonly status: "detected" })
+  | (ContactBase & {
+      readonly status: "diagnosed";
+      readonly type: AnomalyType;
+      readonly severity: number;
+      readonly repairProgress: number;
+      readonly repairTicksRequired: number;
+    })
+  | (ContactBase & {
+      readonly status: "repaired";
+      readonly type: AnomalyType;
+      readonly severity: number;
+    });
 
 export interface MissionSnapshot {
   readonly tileSize: number;
