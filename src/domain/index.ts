@@ -3,12 +3,6 @@ export { createEngine, type EngineOptions } from "./engine";
 export { createRandomSource } from "./random";
 export { clamp, weightedScore, MIN_SCORE, MAX_SCORE, type ScoreBounds } from "./scoring";
 export {
-  sandboxRules,
-  scoreSandbox,
-  SANDBOX_MAX_TICKS,
-  type SandboxState,
-} from "./scenarios/sandbox";
-export {
   ANOMALY_COUNT,
   CABLE_MISSION_ID,
   CABLE_MISSION_MAX_TICKS,
