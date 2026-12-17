@@ -10,6 +10,9 @@ Built with **Next.js 15 + React 19 + TypeScript**, a **pure deterministic simula
 > Status: **M3-Exploration** — the M-01 cable mission runs end to end: world model, ROV piloting,
 > battery/hull lifecycle, sonar contacts, camera inspection and the Canvas/HUD view. Diagnosis and
 > repair arm arrive in M4 (see `docs/adr/009-typed-mission-snapshot.md`).
+>
+> Roadmap: [`ROADMAP.md`](ROADMAP.md) — the living plan; milestones are tracking buckets that can
+> change.
 
 ## Quick start
 
