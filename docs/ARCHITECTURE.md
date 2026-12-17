@@ -122,9 +122,11 @@ type RenderScene = (ctx: CanvasRenderingContext2D, snapshot: MissionSnapshot) =>
 
 - Canvas is 960 × 576 logical pixels (40 × 24 tiles at 24 px), scaled with CSS and
   `devicePixelRatio` for sharpness.
-- Draw order: seabed depth bands → current zones → cable segments → vessel → detected anomalies →
-  ROV → sonar ring → camera cone → mission overlays.
+- Draw order: seabed depth bands → current zones → cable segments → vessel → contacts (detected,
+  diagnosed, repaired) → ROV → sonar ring → camera cone → mission overlays.
 - Hidden anomalies are never drawn; the renderer cannot leak information the player has not earned.
+  A `detected` contact is drawn with its id only; type/severity badges and the repair-progress bar
+  read the typed `contacts` union from the snapshot.
 - The renderer is a pure function of the snapshot. It has no timers, no state, and no game rules.
 - The React HUD (battery, hull, tool, tether, clock, counts, score) is separate from the canvas.
 

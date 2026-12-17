@@ -174,6 +174,18 @@ button.secondary {
   color: var(--danger);
 }
 
+.outcome {
+  border-color: #2dd4bf;
+}
+
+.outcome__status {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--accent);
+}
+
 .hint {
   margin: 14px 0 0;
   color: var(--muted);

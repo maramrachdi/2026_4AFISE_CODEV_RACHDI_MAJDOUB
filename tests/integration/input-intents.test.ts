@@ -19,6 +19,8 @@ describe("keyboard intent map", () => {
     expect(intentForKey("Q")).toEqual({ type: "ping" });
     expect(intentForKey("e")).toEqual({ type: "toggleCamera" });
     expect(intentForKey("E")).toEqual({ type: "toggleCamera" });
+    expect(intentForKey("r")).toEqual({ type: "repair" });
+    expect(intentForKey("R")).toEqual({ type: "repair" });
     expect(intentForKey("Escape")).toEqual({ type: "abort" });
   });
 
@@ -26,8 +28,7 @@ describe("keyboard intent map", () => {
     expect(intentForKey(PAUSE_KEY)).toBeNull();
     expect(intentForKey(PRIMARY_ACTION_KEY)).toBeNull();
     expect(intentForKey(BOOST_KEY)).toBeNull();
-    // `R` is Repair in M4; restart must stay a button until then.
-    expect(intentForKey("r")).toBeNull();
+    // Restart stays a button; `R` is now bound to the repair intent.
   });
 
   it("returns null for unbound keys", () => {

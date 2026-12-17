@@ -5,6 +5,7 @@ import {
   SONAR_RANGE,
   type MissionMetrics,
   type MissionSnapshot,
+  type MissionStatus,
   type RovStatus,
   type SimulationPhase,
   type SimulationSnapshot,
@@ -51,7 +52,14 @@ const MAJOR_EVERY = 5;
 
 const CABLE_PENDING = "#fbbf24";
 const CABLE_INSPECTED = "#34d399";
-const CONTACT_COLOR = "#fca5a5";
+const CONTACT_DETECTED = "#fca5a5";
+const CONTACT_DIAGNOSED = "#fbbf24";
+const CONTACT_REPAIRED = "#34d399";
+const PROGRESS_TRACK = "rgba(15, 23, 42, 0.75)";
+const PROGRESS_FILL = "#fde68a";
+const CONTACT_SIZE = 5;
+const PROGRESS_WIDTH = 26;
+const PROGRESS_HEIGHT = 3;
 const CURRENT_FILL = "rgba(56, 189, 248, 0.08)";
 const CURRENT_STROKE = "rgba(56, 189, 248, 0.28)";
 const STRUCTURE_FILL = "rgba(71, 85, 105, 0.55)";
@@ -62,10 +70,11 @@ const LABEL_FONT = "500 11px 'Segoe UI', system-ui, sans-serif";
  * Draws one frame of the mission view.
  *
  * Draw order is contractual (`docs/ARCHITECTURE.md` §6): seabed depth bands,
- * current zones, structures, cable segments, vessel, detected contacts, ROV,
- * sonar ring, camera cone, mission overlays. Hidden anomalies are never drawn:
- * contacts come only from `snapshot.mission.contacts`, which the domain already
- * filters (`ARCHITECTURE.md` §6, anti-leak rule).
+ * current zones, structures, cable segments, vessel, contacts (detected,
+ * diagnosed and repaired), ROV, sonar ring, camera cone, mission overlays.
+ * Hidden anomalies are never drawn: contacts come only from
+ * `snapshot.mission.contacts`, which the domain already filters
+ * (`ARCHITECTURE.md` §6, anti-leak rule).
  */
 export function drawScene(
   ctx: CanvasRenderingContext2D,
@@ -275,7 +284,13 @@ function drawContacts(
   for (const contact of mission.contacts) {
     const x = contact.x * scale;
     const y = contact.y * scale;
-    const size = 5;
+    const size = CONTACT_SIZE;
+    const color =
+      contact.status === "repaired"
+        ? CONTACT_REPAIRED
+        : contact.status === "diagnosed"
+          ? CONTACT_DIAGNOSED
+          : CONTACT_DETECTED;
 
     ctx.beginPath();
     ctx.moveTo(x, y - size);
@@ -283,14 +298,37 @@ function drawContacts(
     ctx.lineTo(x, y + size);
     ctx.lineTo(x - size, y);
     ctx.closePath();
-    ctx.fillStyle = CONTACT_COLOR;
+    ctx.fillStyle = color;
     ctx.fill();
     ctx.strokeStyle = "rgba(15, 23, 42, 0.9)";
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    ctx.fillStyle = "rgba(252, 165, 165, 0.9)";
-    ctx.fillText(contact.id, x + size + 3, y);
+    // Anti-leak: a `detected` contact has no type/severity in the snapshot, so
+    // only its id is drawn. Badges and repair progress read the typed union.
+    const label =
+      contact.status === "detected"
+        ? contact.id
+        : contact.status === "diagnosed"
+          ? `${contact.id} ${contact.type} S${contact.severity}`
+          : `${contact.id} ${contact.type} S${contact.severity} repaired`;
+
+    ctx.fillStyle = color;
+    ctx.fillText(label, x + size + 3, contact.status === "diagnosed" ? y - 3 : y);
+
+    if (contact.status === "diagnosed") {
+      // Visual scaling only: both numbers come from the domain snapshot.
+      const ratio =
+        contact.repairTicksRequired > 0
+          ? Math.min(Math.max(contact.repairProgress / contact.repairTicksRequired, 0), 1)
+          : 0;
+      const barX = x + size + 3;
+      const barY = y + 6;
+      ctx.fillStyle = PROGRESS_TRACK;
+      ctx.fillRect(barX, barY, PROGRESS_WIDTH, PROGRESS_HEIGHT);
+      ctx.fillStyle = PROGRESS_FILL;
+      ctx.fillRect(barX, barY, PROGRESS_WIDTH * ratio, PROGRESS_HEIGHT);
+    }
   }
 }
 
@@ -410,16 +448,14 @@ function drawFrame(
   ctx.strokeRect(1, 1, width - 2, height - 2);
 }
 
-function endHeadline(status: RovStatus): string {
-  switch (status) {
-    case "recovered":
-      return "ROV RECOVERED";
-    case "lost":
-      return "ROV LOST";
-    default:
-      return "MISSION ENDED";
-  }
-}
+const OUTCOME_HEADLINES: Record<MissionStatus, string> = {
+  planned: "MISSION ENDED",
+  active: "MISSION ENDED",
+  success: "MISSION SUCCESS",
+  partial: "MISSION PARTIAL",
+  aborted: "MISSION ABORTED",
+  failed: "MISSION FAILED",
+};
 
 function drawOverlay(
   ctx: CanvasRenderingContext2D,
@@ -436,7 +472,7 @@ function drawOverlay(
     snapshot.phase === "briefing"
       ? "BRIEFING — PRESS START"
       : mission
-        ? endHeadline(mission.rov.status)
+        ? OUTCOME_HEADLINES[mission.status]
         : "MISSION ENDED";
 
   ctx.save();
