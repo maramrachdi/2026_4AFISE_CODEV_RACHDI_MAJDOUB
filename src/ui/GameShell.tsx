@@ -186,11 +186,13 @@ export function GameShell({ seed }: { seed: number }) {
     ? [
         { label: "Battery", value: `${metrics.battery.toFixed(1)} %` },
         { label: "Hull", value: `${metrics.hull.toFixed(1)} %` },
-        { label: "Tool", value: `${metrics.tool.toFixed(1)} %` },
+        { label: "Tool durability", value: `${metrics.tool.toFixed(1)} %` },
         { label: "Tether limit", value: `${formatMetric(metrics.tether)} tiles` },
         { label: "Clock", value: `${metrics.clock} / ${mission.deadline} ticks` },
         { label: "Cable inspected", value: `${metrics.inspectedSegments} / ${metrics.totalSegments}` },
-        { label: "Contacts", value: `${metrics.detectedAnomalies} / ${metrics.totalAnomalies}` },
+        { label: "Detected", value: `${metrics.detectedAnomalies} / ${metrics.totalAnomalies}` },
+        { label: "Diagnosed", value: `${metrics.diagnosedAnomalies} / ${metrics.totalAnomalies}` },
+        { label: "Repaired", value: `${metrics.repairedAnomalies} / ${metrics.totalAnomalies}` },
       ]
     : Object.entries(metrics).map(([key, value]) => ({ label: key, value: formatMetric(value) }));
 
@@ -200,9 +202,9 @@ export function GameShell({ seed }: { seed: number }) {
         <p className="eyebrow">M-01 · Cable inspection</p>
         <h1>OCEAN TECH</h1>
         <p className="lede">
-          Inspect the twelve cable segments along the seabed, log sonar contacts and bring the
-          ROV home before the deadline. The simulation is deterministic: the same seed and the
-          same decisions always replay the same run.
+          Inspect the twelve cable segments along the seabed, log sonar contacts, diagnose them
+          with the camera and repair them with the arm before bringing the ROV home. The simulation
+          is deterministic: the same seed and the same decisions always replay the same run.
         </p>
       </header>
 
@@ -226,6 +228,17 @@ export function GameShell({ seed }: { seed: number }) {
           <strong className="hud__score">{score.total.toFixed(1)}</strong>
         </div>
       </section>
+
+      {ended && mission ? (
+        <section className="panel outcome" aria-label="Mission outcome">
+          <h2>Mission outcome</h2>
+          <p className="outcome__status">{MISSION_STATUS_LABELS[mission.status]}</p>
+          <p className="hint">
+            Final score {score.total.toFixed(1)} · {metrics.repairedAnomalies} /{" "}
+            {metrics.totalAnomalies} anomalies repaired · {metrics.clock} / {mission.deadline} ticks
+          </p>
+        </section>
+      ) : null}
 
       <section className="panel" aria-label="Live metrics">
         <h2>Resources</h2>
@@ -279,6 +292,13 @@ export function GameShell({ seed }: { seed: number }) {
           </button>
           <button
             type="button"
+            onClick={() => dispatch({ type: "repair" })}
+            disabled={ended || !pilotable}
+          >
+            Repair arm (R)
+          </button>
+          <button
+            type="button"
             className="secondary"
             onClick={() => dispatch({ type: "abort" })}
             disabled={ended || !pilotable}
@@ -292,7 +312,7 @@ export function GameShell({ seed }: { seed: number }) {
         <p className="hint">
           {ended
             ? "Mission over — restart to replay the same seed."
-            : "WASD / arrows pilot · Shift boost · Q sonar · E light · F deploy or recover · Esc abort · P pause"}
+            : "WASD / arrows pilot · Shift boost · Q sonar · E light · R repair · F deploy or recover · Esc abort · P pause"}
         </p>
         {error ? (
           <p className="error" role="alert">

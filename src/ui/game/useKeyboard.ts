@@ -30,6 +30,7 @@ const DIRECTION_DELTAS: Readonly<Record<DirectionKey, { readonly x: number; read
 export const INTENT_KEYS: Readonly<Record<string, DomainAction>> = {
   q: { type: "ping" },
   e: { type: "toggleCamera" },
+  r: { type: "repair" },
   escape: { type: "abort" },
 };
 
