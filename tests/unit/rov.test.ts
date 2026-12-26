@@ -176,6 +176,8 @@ describe("snapshot projection", () => {
       diagnosedAnomalies: 0,
       repairedAnomalies: 0,
       totalAnomalies: 4,
+      budget: 11200,
+      reputation: 50,
     });
     expect(snapshot.mission?.columns).toBe(40);
     expect(snapshot.mission?.rows).toBe(24);
