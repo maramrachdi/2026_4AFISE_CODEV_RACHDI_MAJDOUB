@@ -5,6 +5,7 @@ import type {
   AnomalyType,
   ContactSnapshot,
   MissionMetrics,
+  MissionResultSnapshot,
   MissionSnapshot,
   MissionStatus,
   RovStatus,
@@ -37,18 +38,27 @@ import {
 } from "../world";
 
 /**
- * M-01 — cable inspection (`docs/PRD.md` §5), M4 slice: diagnosis, repair and
- * mission outcome on top of the M3 world, piloting, battery, sonar and camera.
+ * M-01 — cable inspection (`docs/PRD.md` §5), M5 slice: company economy, score
+ * penalties, payout and reputation on top of the M4 diagnosis/repair/outcome
+ * rules (see ADR 011).
  *
- * Deliberately out of scope: penalty, payout, reputation and budget (M5).
- * Those rules stay documented in `docs/DOMAIN_MODEL.md` and are not invented
- * here.
+ * Deliberately out of scope: the debrief UI, HUD wiring, a second mission type,
+ * shop/upgrades, accounts or persistence (`PRD.md` §11).
  */
 
 export const CABLE_MISSION_ID = "ocean-tech/m01-cable-inspection";
 export const CABLE_MISSION_MAX_TICKS = 600;
 export const MISSION_REWARD = 5000;
 export const MISSION_COST = 800;
+export const INITIAL_BUDGET = 12000;
+export const INITIAL_REPUTATION = 50;
+export const PENALTY_PER_MISSED_ANOMALY = 10;
+export const PENALTY_PER_HULL_DAMAGE = 0.5;
+export const ABORT_PENALTY = 15;
+export const REPUTATION_NEUTRAL_SCORE = 50;
+export const REPUTATION_DIVISOR = 10;
+export const MIN_REPUTATION_DELTA = -5;
+export const MAX_REPUTATION_DELTA = 5;
 
 export const ANOMALY_COUNT = 4;
 export const SONAR_RANGE = 6;
@@ -130,6 +140,11 @@ export interface MissionStateMeta {
   readonly cost: number;
 }
 
+export interface CompanyState {
+  readonly budget: number;
+  readonly reputation: number;
+}
+
 export interface CableMissionState {
   readonly rov: RovState;
   readonly intents: Intents;
@@ -138,6 +153,11 @@ export interface CableMissionState {
   readonly currents: readonly CurrentZone[];
   readonly structures: readonly Rect[];
   readonly mission: MissionStateMeta;
+  readonly company: CompanyState;
+  /** Accumulated hull points actually lost to structure collisions (C9, §9). */
+  readonly hullDamage: number;
+  /** Frozen economic settlement, set once at the terminal tick (ADR 011). */
+  readonly result: MissionResultSnapshot | null;
 }
 
 function initialRov(): RovState {
@@ -220,6 +240,9 @@ export function createCableMissionState(seed: number): CableMissionState {
       reward: MISSION_REWARD,
       cost: MISSION_COST,
     },
+    company: { budget: INITIAL_BUDGET, reputation: INITIAL_REPUTATION },
+    hullDamage: 0,
+    result: null,
   };
 }
 
@@ -283,8 +306,15 @@ export function applyCableAction(state: CableMissionState, action: DomainAction)
       if (state.rov.status !== DOCKED) {
         throw new DomainError(`cannot deploy while the ROV is ${state.rov.status}`);
       }
+      // Accepting the mission debits the operating cost (DOMAIN_MODEL §8, C10).
+      if (state.company.budget < state.mission.cost) {
+        throw new DomainError(
+          `budget ${state.company.budget} is below the operating cost ${state.mission.cost} (constraint C10)`,
+        );
+      }
       return {
         ...state,
+        company: { ...state.company, budget: state.company.budget - state.mission.cost },
         rov: { ...state.rov, status: "deployed", position: { ...VESSEL } },
         mission: { ...state.mission, status: "active" },
       };
@@ -626,19 +656,87 @@ export function classifyMission(state: CableMissionState): MissionStatus {
   return "partial";
 }
 
-/** Freezes the outcome as soon as the run is over, so the snapshot shows it. */
+/** Avoids `-0` in snapshots and JSON, e.g. `Math.round((49.5 - 50) / 10)`. */
+function noNegativeZero(value: number): number {
+  return value === 0 ? 0 : value;
+}
+
+function round2(value: number): number {
+  return noNegativeZero(Math.round(value * 100) / 100);
+}
+
+/** Unrepaired anomalies at settlement — counted only, never added to contacts. */
+export function missedAnomalyCount(state: CableMissionState): number {
+  return ANOMALY_COUNT - repairedCount(state.anomalies);
+}
+
+/** `penalty = 10 × missed + 0.5 × hullDamage + (aborted ? 15 : 0)` (§9). */
+export function missionPenalty(state: CableMissionState): number {
+  return round2(
+    PENALTY_PER_MISSED_ANOMALY * missedAnomalyCount(state) +
+      PENALTY_PER_HULL_DAMAGE * state.hullDamage +
+      (state.mission.status === "aborted" ? ABORT_PENALTY : 0),
+  );
+}
+
+/** Pure economic settlement for a terminal state (DOMAIN_MODEL §9, ADR 011). */
+export function missionSettlement(state: CableMissionState): MissionResultSnapshot {
+  const base = weightedBase(state);
+  const penalty = missionPenalty(state);
+  const score = round2(clamp(base - penalty, 0, 100));
+  const failed = state.mission.status === "failed";
+  const payout = failed ? 0 : Math.round((state.mission.reward * score) / 100);
+  const net = payout - state.mission.cost;
+  const reputationDelta = failed
+    ? MIN_REPUTATION_DELTA
+    : noNegativeZero(
+        clamp(
+          Math.round((score - REPUTATION_NEUTRAL_SCORE) / REPUTATION_DIVISOR),
+          MIN_REPUTATION_DELTA,
+          MAX_REPUTATION_DELTA,
+        ),
+      );
+
+  return {
+    base,
+    penalty,
+    score,
+    payout,
+    net,
+    reputationDelta,
+    missedAnomalies: missedAnomalyCount(state),
+    hullDamage: state.hullDamage,
+    aborted: state.mission.status === "aborted",
+  };
+}
+
+/**
+ * Freezes the outcome and the economic settlement once, on the terminal tick.
+ * Repeated calls with a settled state are idempotent (ADR 011).
+ */
 export function withOutcome(state: CableMissionState): CableMissionState {
   const terminal =
     state.rov.status === "recovered" ||
     state.rov.status === "lost" ||
     state.mission.clock >= state.mission.deadline;
-  if (!terminal) {
+  if (!terminal || state.result !== null) {
     return state;
   }
   const status = classifyMission(state);
-  return status === state.mission.status
-    ? state
-    : { ...state, mission: { ...state.mission, status } };
+  const classified: CableMissionState =
+    status === state.mission.status
+      ? state
+      : { ...state, mission: { ...state.mission, status } };
+  const result = missionSettlement(classified);
+
+  return {
+    ...classified,
+    company: {
+      budget: Math.max(0, classified.company.budget + result.payout),
+      reputation: clamp(classified.company.reputation + result.reputationDelta, 0, 100),
+    },
+    result,
+  };
 }
 
 function isResting(status: RovStatus): boolean {
@@ -652,7 +750,11 @@ function isResting(status: RovStatus): boolean {
  * tick context is not needed (DOMAIN_MODEL §10).
  */
 export function stepCableMission(state: CableMissionState): CableMissionState {
-  if (isResting(state.rov.status)) {
+  if (
+    isResting(state.rov.status) ||
+    state.result !== null ||
+    state.mission.clock >= state.mission.deadline
+  ) {
     return state;
   }
 
@@ -695,6 +797,8 @@ export function stepCableMission(state: CableMissionState): CableMissionState {
   }
   battery = clamp(battery, 0, 100);
   const hull = clamp(move.rov.hull - move.hullDamage, 0, 100);
+  // Accumulate only hull points actually lost, so hullDamage stays in [0, 100].
+  const hullDamage = clamp(state.hullDamage + (move.rov.hull - hull), 0, 100);
 
   // 7. Mission clock.
   const clock = state.mission.clock + 1;
@@ -718,6 +822,7 @@ export function stepCableMission(state: CableMissionState): CableMissionState {
     intents: { move: state.intents.move, ping: false, repairTargetId },
     anomalies,
     cable,
+    hullDamage,
     mission: { ...state.mission, clock },
   });
 }
@@ -725,10 +830,6 @@ export function stepCableMission(state: CableMissionState): CableMissionState {
 export function isCableMissionFinished(state: CableMissionState): boolean {
   const status = state.rov.status;
   return status === "recovered" || status === "lost" || state.mission.clock >= state.mission.deadline;
-}
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }
 
 export function cableMetrics(state: CableMissionState): MissionMetrics {
@@ -747,6 +848,8 @@ export function cableMetrics(state: CableMissionState): MissionMetrics {
     diagnosedAnomalies: diagnosedCount(state.anomalies),
     repairedAnomalies: repairedCount(state.anomalies),
     totalAnomalies: ANOMALY_COUNT,
+    budget: round2(state.company.budget),
+    reputation: round2(state.company.reputation),
   };
 }
 
@@ -819,14 +922,12 @@ function toMissionPayload(state: CableMissionState): MissionSnapshot {
     clock: state.mission.clock,
     deadline: state.mission.deadline,
     status: state.mission.status,
+    ...(state.result ? { result: { ...state.result } } : {}),
   };
 }
 
-/**
- * M4 reports the documented weighted base score (`DOMAIN_MODEL` §9). The
- * penalty, payout and reputation of §9 are M5's slice, not this one.
- */
-export function scoreCableMission(state: CableMissionState): ScoreBreakdown {
+/** Weighted base before the M5 penalty (`DOMAIN_MODEL` §9). */
+function weightedBreakdown(state: CableMissionState): ScoreBreakdown {
   const inspected = state.cable.filter((segment) => segment.inspected).length;
   const detected = state.anomalies.filter((anomaly) => anomaly.status !== "hidden").length;
   const batteryUsed = 100 - state.rov.battery;
@@ -841,6 +942,27 @@ export function scoreCableMission(state: CableMissionState): ScoreBreakdown {
     { key: "repair", value: (repairedCount(state.anomalies) / ANOMALY_COUNT) * 100, weight: 0.15 },
     { key: "efficiency", value: efficiency, weight: 0.1 },
   ]);
+}
+
+export function weightedBase(state: CableMissionState): number {
+  return weightedBreakdown(state).total;
+}
+
+/**
+ * Final score with the documented penalty (`DOMAIN_MODEL` §9, ADR 011):
+ * `clamp(base - penalty, 0, 100)` rounded to 2 decimals. Payout and reputation
+ * are applied once in `missionSettlement` on the terminal tick.
+ */
+export function scoreCableMission(state: CableMissionState): ScoreBreakdown {
+  const breakdown = weightedBreakdown(state);
+  const penalty = missionPenalty(state);
+
+  return {
+    ...breakdown,
+    base: breakdown.total,
+    penalty,
+    total: round2(clamp(breakdown.total - penalty, 0, 100)),
+  };
 }
 
 /**
