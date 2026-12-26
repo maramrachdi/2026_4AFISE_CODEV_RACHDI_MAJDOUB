@@ -186,6 +186,69 @@ button.secondary {
   color: var(--accent);
 }
 
+.debrief {
+  background: linear-gradient(160deg, #12213a, #101a2d);
+}
+
+.debrief__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 16px 0 0;
+}
+
+.debrief__grid div {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  background: #0e1728;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.debrief__grid dt {
+  color: var(--muted);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.debrief__grid dd {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.score__totals {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 0;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+}
+
+.score__totals div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.score__totals dt {
+  color: var(--muted);
+}
+
+.score__totals dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.score__totals div:last-child dd {
+  color: var(--accent);
+  font-size: 1.15rem;
+}
+
 .hint {
   margin: 14px 0 0;
   color: var(--muted);

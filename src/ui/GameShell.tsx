@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import {
   createCableMission,
   createEngine,
+  MISSION_COST,
   SONAR_COST,
   type CableMissionState,
   type DomainAction,
@@ -18,6 +19,12 @@ import {
 import { GameCanvas } from "@/ui/game/GameCanvas";
 import { useGameLoop } from "@/ui/game/useGameLoop";
 import { useKeyboard } from "@/ui/game/useKeyboard";
+import {
+  formatCredits,
+  formatScore,
+  formatSignedCredits,
+  formatSignedInteger,
+} from "@/ui/format";
 
 const MISSION_STATUS_LABELS: Record<MissionStatus, string> = {
   planned: "Planned",
@@ -91,6 +98,7 @@ export function GameShell({ seed }: { seed: number }) {
   const { snapshot, score } = view;
   const mission = snapshot.mission;
   const metrics = snapshot.metrics;
+  const result = mission?.result;
   const ended = snapshot.phase === "ended";
 
   const rovStatus = mission?.rov.status ?? "docked";
@@ -177,7 +185,7 @@ export function GameShell({ seed }: { seed: number }) {
 
   const primaryLabel =
     rovStatus === "docked"
-      ? "Deploy ROV (F)"
+      ? `Deploy ROV · ${formatCredits(MISSION_COST)} cr (F)`
       : pilotable
         ? "Recover ROV (F)"
         : ROV_STATUS_LABELS[rovStatus];
@@ -225,17 +233,64 @@ export function GameShell({ seed }: { seed: number }) {
         </div>
         <div>
           <span className="hud__label">Score</span>
-          <strong className="hud__score">{score.total.toFixed(1)}</strong>
+          <strong className="hud__score">{formatScore(score.total)}</strong>
+        </div>
+        <div>
+          <span className="hud__label">Budget</span>
+          <strong>{mission ? `${formatCredits(metrics.budget)} cr` : "—"}</strong>
+        </div>
+        <div>
+          <span className="hud__label">Reputation</span>
+          <strong>{mission ? formatMetric(metrics.reputation) : "—"}</strong>
         </div>
       </section>
 
-      {ended && mission ? (
-        <section className="panel outcome" aria-label="Mission outcome">
-          <h2>Mission outcome</h2>
+      {ended && mission && result ? (
+        <section className="panel outcome debrief" aria-label="Mission debrief">
+          <p className="eyebrow">Mission debrief</p>
           <p className="outcome__status">{MISSION_STATUS_LABELS[mission.status]}</p>
+          <dl className="debrief__grid">
+            <div>
+              <dt>Base score</dt>
+              <dd>{formatScore(result.base)}</dd>
+            </div>
+            <div>
+              <dt>Penalty</dt>
+              <dd>{formatScore(result.penalty)}</dd>
+            </div>
+            <div>
+              <dt>Final score</dt>
+              <dd>{formatScore(result.score)}</dd>
+            </div>
+            <div>
+              <dt>Payout</dt>
+              <dd>{formatCredits(result.payout)} cr</dd>
+            </div>
+            <div>
+              <dt>Net</dt>
+              <dd>{formatSignedCredits(result.net)} cr</dd>
+            </div>
+            <div>
+              <dt>Reputation change</dt>
+              <dd>{formatSignedInteger(result.reputationDelta)}</dd>
+            </div>
+            <div>
+              <dt>Missed anomalies</dt>
+              <dd>{result.missedAnomalies}</dd>
+            </div>
+            <div>
+              <dt>Budget</dt>
+              <dd>{formatCredits(metrics.budget)} cr</dd>
+            </div>
+            <div>
+              <dt>Reputation</dt>
+              <dd>{formatMetric(metrics.reputation)}</dd>
+            </div>
+          </dl>
           <p className="hint">
-            Final score {score.total.toFixed(1)} · {metrics.repairedAnomalies} /{" "}
-            {metrics.totalAnomalies} anomalies repaired · {metrics.clock} / {mission.deadline} ticks
+            {metrics.repairedAnomalies} / {metrics.totalAnomalies} anomalies repaired ·{" "}
+            {metrics.clock} / {mission.deadline} ticks · operating cost{" "}
+            {formatCredits(MISSION_COST)} cr
           </p>
         </section>
       ) : null}
@@ -333,8 +388,24 @@ export function GameShell({ seed }: { seed: number }) {
             </li>
           ))}
         </ul>
+        {score.base !== undefined && score.penalty !== undefined ? (
+          <dl className="score__totals" aria-label="Score totals">
+            <div>
+              <dt>Weighted base</dt>
+              <dd>{formatScore(score.base)}</dd>
+            </div>
+            <div>
+              <dt>Penalty</dt>
+              <dd>{formatScore(score.penalty)}</dd>
+            </div>
+            <div>
+              <dt>Final score</dt>
+              <dd>{formatScore(score.total)}</dd>
+            </div>
+          </dl>
+        ) : null}
         <p className="hint">
-          Total = weighted average of clamped component values (see docs/DOMAIN_MODEL.md §9).
+          Final score = clamped weighted base − penalty (see docs/DOMAIN_MODEL.md §9).
         </p>
       </section>
     </main>
