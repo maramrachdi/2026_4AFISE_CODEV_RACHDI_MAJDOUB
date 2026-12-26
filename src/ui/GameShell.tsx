@@ -394,11 +394,16 @@ export function GameShell({ seed }: { seed: number }) {
             <h1>OCEAN TECH</h1>
           </div>
         </div>
-        <p className="lede">
-          Pilot a work-class ROV along a deep-sea cable. Ping sonar to find contacts, light them
-          up to diagnose, repair them with the arm, then bring the ROV home before the battery
-          runs out. One seed, one deterministic dive.
-        </p>
+        <div className="game__meta">
+          <span className="chip" title="Deterministic simulation seed">
+            Seed {seed}
+          </span>
+          <p className="lede">
+            Pilot a work-class ROV along a deep-sea cable. Ping sonar to find contacts, light them
+            up to diagnose, repair them with the arm, then bring the ROV home before the battery
+            runs out. One seed, one deterministic dive.
+          </p>
+        </div>
       </header>
 
       {ended && mission && result ? (

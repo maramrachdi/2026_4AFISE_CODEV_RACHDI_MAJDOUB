@@ -108,6 +108,17 @@ button {
   text-shadow: 0 0 28px rgba(94, 234, 212, 0.2);
 }
 
+.game__meta {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  max-width: 60ch;
+}
+
+.game__meta .lede {
+  text-align: right;
+}
+
 .lede {
   margin: 0;
   max-width: 58ch;
@@ -1271,6 +1282,14 @@ button {
 
   .game__header {
     align-items: flex-start;
+  }
+
+  .game__meta {
+    justify-items: start;
+  }
+
+  .game__meta .lede {
+    text-align: left;
   }
 
   .brand__mark {
