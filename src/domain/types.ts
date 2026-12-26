@@ -43,8 +43,12 @@ export interface ScoreComponent {
 
 export interface ScoreBreakdown {
   readonly components: readonly ScoreComponent[];
-  /** Weighted average, clamped to `[0, 100]` and rounded to 2 decimals. */
+  /** Final score, clamped to `[0, 100]` and rounded to 2 decimals. */
   readonly total: number;
+  /** Weighted base before penalty (M5). */
+  readonly base?: number;
+  /** Penalty deducted from the base (M5). */
+  readonly penalty?: number;
 }
 
 /**

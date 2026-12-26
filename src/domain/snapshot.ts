@@ -58,6 +58,8 @@ export type MissionMetrics = {
   readonly diagnosedAnomalies: number;
   readonly repairedAnomalies: number;
   readonly totalAnomalies: number;
+  readonly budget: number;
+  readonly reputation: number;
 };
 
 export interface RovSnapshot {
@@ -127,6 +129,23 @@ export type ContactSnapshot =
       readonly severity: number;
     });
 
+/**
+ * Frozen economic settlement published once the run reaches a terminal state
+ * (DOMAIN_MODEL §9). `missedAnomalies` is a count only: no hidden contact is
+ * ever revealed through the result.
+ */
+export interface MissionResultSnapshot {
+  readonly base: number;
+  readonly penalty: number;
+  readonly score: number;
+  readonly payout: number;
+  readonly net: number;
+  readonly reputationDelta: number;
+  readonly missedAnomalies: number;
+  readonly hullDamage: number;
+  readonly aborted: boolean;
+}
+
 export interface MissionSnapshot {
   readonly tileSize: number;
   readonly columns: number;
@@ -140,4 +159,5 @@ export interface MissionSnapshot {
   readonly clock: number;
   readonly deadline: number;
   readonly status: MissionStatus;
+  readonly result?: MissionResultSnapshot;
 }
