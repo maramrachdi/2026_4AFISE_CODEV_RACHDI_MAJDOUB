@@ -798,7 +798,10 @@ export function GameShell({ seed }: { seed: number }) {
               </li>
             ))}
           </ol>
-          <p className="hint">Deterministic simulation: the same seed and the same inputs replay the same dive.</p>
+          <p className="hint">
+            Deterministic simulation: the same seed and the same inputs replay the same dive.
+            Append <code>?seed=NNN</code> to the URL to pick another seed.
+          </p>
         </section>
       </div>
     </main>
