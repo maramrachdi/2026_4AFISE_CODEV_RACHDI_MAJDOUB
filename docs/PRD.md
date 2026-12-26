@@ -119,7 +119,8 @@ and the live score. Values are read from a domain snapshot; the HUD never recomp
 ### 8.1 Deployment and recovery
 
 - The ROV starts `docked` at the vessel (tile `2,12`).
-- `deploy` moves it to `deployed` at the vessel tile; battery and clock start draining.
+- `deploy` accepts the mission, debits the 800-credit operating cost (C10: refused when
+  budget < 800), moves the ROV to `deployed` at the vessel tile, and starts the clock.
 - `recover` is only valid within 1 tile of the vessel and ends the mission.
 - Battery reaching 0 or hull reaching 0 away from the vessel loses the ROV.
 
@@ -157,9 +158,17 @@ base    = 100 × (0.30·coverage + 0.25·detection + 0.20·diagnosis + 0.15·rep
 penalty = 10·missedAnomalies + 0.5·hullDamage + (aborted ? 15 : 0)
 score   = clamp(base − penalty, 0, 100), rounded to 2 decimals
 
-payout  = round(reward × score / 100)
+payout  = round(reward × score / 100), except 0 when failed
 net     = payout − operatingCost
+reputationDelta = clamp(round((score − 50) / 10), −5, +5), except −5 when failed
 ```
+
+`missedAnomalies = totalAnomalies − repairedAnomalies`: every unrepaired anomaly is
+penalised, including ones never revealed by sonar. It is a **count only** — hidden
+anomalies are never listed in the snapshot or debrief. `hullDamage` is the number
+of hull points actually lost to structure collisions (`0..100`). Operating cost
+(800 credits) is debited when the mission is accepted (`deploy`, constraint C10);
+payout is credited once at the terminal tick.
 
 Worked example (4 anomalies, 12 segments):
 
@@ -170,13 +179,16 @@ efficiency = 1 − 0.5×0.60 − 0.5×0.80 = 0.30
 
 base    = 100 × (0.30×0.80 + 0.25×1.00 + 0.20×0.75 + 0.15×0.50 + 0.10×0.30)
         = 24 + 25 + 15 + 7.5 + 3 = 74.50
-penalty = 0 missed + 0.5×10 hull damage = 5.00
-score   = 69.50
-payout  = round(5000 × 0.695) = 3475
-net     = 3475 − 800 = +2675 credits
+penalty = 10×2 missed + 0.5×10 hull damage = 25.00
+score   = 49.50
+payout  = round(5000 × 0.495) = 2475
+net     = 2475 − 800 = +1675 credits
+reputationDelta = round((49.50 − 50) / 10) = 0
 ```
 
-Reputation delta: `round((score − 50) / 10)`, clamped to `[-5, +5]`.
+Note: the original §9 example combined `repair = 0.50` (2 of 4 repaired) with
+`0 missed`; that was internally inconsistent with `missedAnomalies = 4 − repaired`
+and has been corrected here (ADR 011).
 
 ## 10. Success, failure and end states
 
