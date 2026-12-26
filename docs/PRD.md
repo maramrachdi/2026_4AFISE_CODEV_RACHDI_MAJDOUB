@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Course | `2026_4AFISE_CODEV` — Human–AI Co-development |
-| Status | M1-Conception — ready for review |
-| Version | 1.0.0 |
+| Status | M4-Intervention — domain slice implemented, UI wiring pending |
+| Version | 1.1.0 |
 | Owner | Maram Rachdi (Domain & Documentation) |
-| Last updated | 2026-12-02 |
+| Last updated | 2026-12-17 |
 | Related | `docs/DOMAIN_MODEL.md`, `docs/ARCHITECTURE.md`, `docs/adr/` |
 
 ## 1. Vision
@@ -67,7 +67,7 @@ anomalies (corrosion, cracks, abrasion) are hidden along the cable with severity
 - Objective: inspect the cable, detect and diagnose anomalies, repair as many as possible.
 - Deadline: 600 ticks (60 s at 10 Hz).
 - Reward: 5 000 credits; operating cost: 800 credits.
-- Success: at least 75 % of anomalies repaired **and** ROV recovered.
+- Success: at least 75 % of anomalies repaired (3 of 4) **and** ROV recovered.
 
 ### M-02 — Pipeline repair (post-MVP)
 
@@ -119,7 +119,8 @@ and the live score. Values are read from a domain snapshot; the HUD never recomp
 ### 8.1 Deployment and recovery
 
 - The ROV starts `docked` at the vessel (tile `2,12`).
-- `deploy` moves it to `deployed` at the vessel tile; battery and clock start draining.
+- `deploy` accepts the mission, debits the 800-credit operating cost (C10: refused when
+  budget < 800), moves the ROV to `deployed` at the vessel tile, and starts the clock.
 - `recover` is only valid within 1 tile of the vessel and ends the mission.
 - Battery reaching 0 or hull reaching 0 away from the vessel loses the ROV.
 
@@ -157,9 +158,17 @@ base    = 100 × (0.30·coverage + 0.25·detection + 0.20·diagnosis + 0.15·rep
 penalty = 10·missedAnomalies + 0.5·hullDamage + (aborted ? 15 : 0)
 score   = clamp(base − penalty, 0, 100), rounded to 2 decimals
 
-payout  = round(reward × score / 100)
+payout  = round(reward × score / 100), except 0 when failed
 net     = payout − operatingCost
+reputationDelta = clamp(round((score − 50) / 10), −5, +5), except −5 when failed
 ```
+
+`missedAnomalies = totalAnomalies − repairedAnomalies`: every unrepaired anomaly is
+penalised, including ones never revealed by sonar. It is a **count only** — hidden
+anomalies are never listed in the snapshot or debrief. `hullDamage` is the number
+of hull points actually lost to structure collisions (`0..100`). Operating cost
+(800 credits) is debited when the mission is accepted (`deploy`, constraint C10);
+payout is credited once at the terminal tick.
 
 Worked example (4 anomalies, 12 segments):
 
@@ -170,22 +179,28 @@ efficiency = 1 − 0.5×0.60 − 0.5×0.80 = 0.30
 
 base    = 100 × (0.30×0.80 + 0.25×1.00 + 0.20×0.75 + 0.15×0.50 + 0.10×0.30)
         = 24 + 25 + 15 + 7.5 + 3 = 74.50
-penalty = 0 missed + 0.5×10 hull damage = 5.00
-score   = 69.50
-payout  = round(5000 × 0.695) = 3475
-net     = 3475 − 800 = +2675 credits
+penalty = 10×2 missed + 0.5×10 hull damage = 25.00
+score   = 49.50
+payout  = round(5000 × 0.495) = 2475
+net     = 2475 − 800 = +1675 credits
+reputationDelta = round((49.50 − 50) / 10) = 0
 ```
 
-Reputation delta: `round((score − 50) / 10)`, clamped to `[-5, +5]`.
+Note: the original §9 example combined `repair = 0.50` (2 of 4 repaired) with
+`0 missed`; that was internally inconsistent with `missedAnomalies = 4 − repaired`
+and has been corrected here (ADR 011).
 
 ## 10. Success, failure and end states
 
 | End state | Condition | Result |
 | --- | --- | --- |
-| Success | All anomalies repaired and ROV recovered | Full payout, reputation gain |
+| Success | At least 75 % (3 of 4) anomalies repaired **and** ROV recovered | Full payout, reputation gain |
 | Partial | Deadline reached or ROV recovered with unresolved anomalies | Score computed, payout scaled |
 | Aborted | Player aborts and recovers | Score with −15 penalty |
-| ROV lost | Battery 0 or hull 0 away from the vessel | Mission failed, no payout, reputation −5 |
+| Failed | Battery 0 or hull 0 away from the vessel | No payout, reputation −5 |
+
+Precedence when several conditions apply: `failed` > `aborted` > `success` > `partial`. The terminal
+status is frozen by the domain in the same tick that ends the mission; the UI only reads it.
 
 ## 11. MVP scope
 
@@ -235,4 +250,4 @@ Reputation delta: `round((score − 50) / 10)`, clamped to `[-5, +5]`.
 | --- | --- | --- |
 | Q1 | Are 4 anomalies and 600 ticks the right difficulty? | Both |
 | Q2 | Should repair be interrupted by current drift? | Both |
-| Q3 | Is the 75 % repair threshold for success too strict? | Both |
+| Q3 | Is the 75 % repair threshold for success too strict? | Both — kept at 3 of 4 for M4; revisit after playtest |

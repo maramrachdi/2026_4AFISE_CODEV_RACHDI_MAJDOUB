@@ -100,3 +100,19 @@ describe("createEngine", () => {
     expect(() => createEngine(counterRules, { seed: Number.NaN })).toThrow(DomainError);
   });
 });
+
+describe("phase after a decision", () => {
+  it("ends the session when the decision itself finishes it", () => {
+    const finishingRules: DomainRules<CounterState> = {
+      ...counterRules,
+      id: "finishing",
+      applyAction: (state) => ({ ...state, value: 100 }),
+    };
+    const engine = createEngine(finishingRules, { seed: 1 });
+
+    const snapshot = engine.dispatch({ type: "increment" });
+
+    expect(snapshot.phase).toBe("ended");
+    expect(() => engine.tick()).toThrow(DomainError);
+  });
+});

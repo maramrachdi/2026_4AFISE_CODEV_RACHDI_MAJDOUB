@@ -64,13 +64,14 @@ src/
     ├── random.ts             seeded Mulberry32
     ├── scoring.ts            clamp + weighted score
     ├── errors.ts             DomainError
+    ├── snapshot.ts           UI-safe mission projections (M3)
+    ├── world.ts              map, depth, cable, currents, structures (M3)
     └── scenarios/
-        ├── sandbox.ts        temporary engine scaffold (removed in M3)
         └── cableMission.ts   M-01 OCEAN TECH scenario (M3)
 ```
 
-The `game/` and `render/` folders are created in M2. Until then the sandbox scenario exercises the
-engine end to end.
+The `game/` and `render/` folders are created in M2. `GameShell` runs the M-01 mission through
+`createCableMission(seed)`; the temporary M2 sandbox scaffold was removed in the M3 UI slice (#18).
 
 ## 4. Domain contracts
 
@@ -95,8 +96,13 @@ interface Engine<S> {
 ```
 
 `Engine` owns the only mutable variables: `state`, `tick`, `finished`, and the RNG closure.
-`SimulationSnapshot.metrics` is replaced in M3 by a typed mission snapshot (ROV, anomalies, cable,
-clock) that the renderer consumes. The engine contract does not change.
+`SimulationSnapshot` is generic in its metrics (`SimulationSnapshot<M>`, defaulting to
+`Record<string, number>`) and carries an optional typed `mission` payload (ROV, cable, currents, vessel,
+contacts). `metrics` stays the flat HUD projection; `mission` is the world the renderer draws. The
+`DomainRules` and `Engine` signatures keep their shape, so existing scenarios compile unchanged
+(see ADR 009). `MissionSnapshot` lives in `src/domain/snapshot.ts`. Its `contacts` union is
+position-only while `detected`; a `diagnosed` contact carries type, severity and repair progress, and
+a `repaired` contact carries type and severity. Hidden anomalies are never projected.
 
 ## 5. Tick model and game loop
 
@@ -116,9 +122,11 @@ type RenderScene = (ctx: CanvasRenderingContext2D, snapshot: MissionSnapshot) =>
 
 - Canvas is 960 × 576 logical pixels (40 × 24 tiles at 24 px), scaled with CSS and
   `devicePixelRatio` for sharpness.
-- Draw order: seabed depth bands → current zones → cable segments → vessel → detected anomalies →
-  ROV → sonar ring → camera cone → mission overlays.
+- Draw order: seabed depth bands → current zones → cable segments → vessel → contacts (detected,
+  diagnosed, repaired) → ROV → sonar ring → camera cone → mission overlays.
 - Hidden anomalies are never drawn; the renderer cannot leak information the player has not earned.
+  A `detected` contact is drawn with its id only; type/severity badges and the repair-progress bar
+  read the typed `contacts` union from the snapshot.
 - The renderer is a pure function of the snapshot. It has no timers, no state, and no game rules.
 - The React HUD (battery, hull, tool, tether, clock, counts, score) is separate from the canvas.
 
@@ -193,3 +201,5 @@ Branch protection on `dev` and `main` requires the CI check and one teammate app
 | [006](adr/006-three-tier-branching.md) | `main` ← `dev` ← short-lived feature branches |
 | [007](adr/007-domain-neutral-scaffold.md) | Temporary scaffold while the domain was pending (superseded) |
 | [008](adr/008-ocean-tech-domain-and-canvas.md) | OCEAN TECH domain, Canvas 2D renderer, no backend |
+| [009](adr/009-typed-mission-snapshot.md) | Typed mission snapshot without breaking the engine contract |
+| [010](adr/010-m4-intervention.md) | Repair intent, anti-leak contact payload and mission outcome classification |

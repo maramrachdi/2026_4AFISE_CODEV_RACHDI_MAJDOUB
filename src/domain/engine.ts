@@ -16,7 +16,10 @@ export interface EngineOptions {
  * Generic, framework-agnostic simulation driver.
  * It owns the tick counter and the RNG; all rules are delegated to `DomainRules`.
  */
-export function createEngine<S>(rules: DomainRules<S>, options: EngineOptions): Engine<S> {
+export function createEngine<
+  S,
+  M extends Readonly<Record<string, number>> = Readonly<Record<string, number>>,
+>(rules: DomainRules<S, M>, options: EngineOptions): Engine<S, M> {
   if (!Number.isInteger(options.seed)) {
     throw new DomainError(`seed must be an integer, received ${options.seed}`);
   }
@@ -26,7 +29,7 @@ export function createEngine<S>(rules: DomainRules<S>, options: EngineOptions): 
   let finished = rules.isFinished(state);
   const random = createRandomSource(options.seed);
 
-  const snapshot = (): SimulationSnapshot => ({
+  const snapshot = (): SimulationSnapshot<M> => ({
     ...rules.toSnapshot(state),
     tick,
     maxTicks: rules.maxTicks,
@@ -42,15 +45,20 @@ export function createEngine<S>(rules: DomainRules<S>, options: EngineOptions): 
       return rules.score(state);
     },
 
-    dispatch(action: DomainAction): SimulationSnapshot {
+    dispatch(action: DomainAction): SimulationSnapshot<M> {
       if (finished) {
         throw new DomainError("cannot dispatch an action after the simulation ended");
       }
       state = rules.applyAction(state, action);
+      // A decision can end the session on its own (recovering the ROV, for
+      // example), so the phase is re-evaluated here and not only in `tick`.
+      if (rules.isFinished(state)) {
+        finished = true;
+      }
       return snapshot();
     },
 
-    tick(): SimulationSnapshot {
+    tick(): SimulationSnapshot<M> {
       if (finished) {
         throw new DomainError("cannot advance a finished simulation");
       }
