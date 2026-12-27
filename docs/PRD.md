@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Course | `2026_4AFISE_CODEV` — Human–AI Co-development |
-| Status | M4-Intervention — domain slice implemented, UI wiring pending |
-| Version | 1.1.0 |
+| Status | M6-Finalisation — shipped (MVP M-01 complete, `v1.0.0`) |
+| Version | 1.2.0 |
 | Owner | Maram Rachdi (Domain & Documentation) |
-| Last updated | 2026-12-17 |
+| Last updated | 2026-12-27 |
 | Related | `docs/DOMAIN_MODEL.md`, `docs/ARCHITECTURE.md`, `docs/adr/` |
 
 ## 1. Vision
