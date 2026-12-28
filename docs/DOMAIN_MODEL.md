@@ -2,10 +2,10 @@
 
 | Field | Value |
 | --- | --- |
-| Status | M5-Gestion — domain slice implemented, UI wiring pending |
-| Version | 1.2.0 |
+| Status | M6-Finalisation — shipped (domain and UI wired, `v1.0.0`) |
+| Version | 1.3.0 |
 | Owner | Maram Rachdi |
-| Last updated | 2026-12-26 |
+| Last updated | 2026-12-27 |
 | Source of truth for | entities, state machines, processes, constraints, levers, scoring |
 | Implemented in | `src/domain/` (pure TypeScript) |
 

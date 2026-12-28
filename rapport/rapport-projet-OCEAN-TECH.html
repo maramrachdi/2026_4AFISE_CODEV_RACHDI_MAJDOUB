@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Rapport de projet — OCEAN TECH (2026_4AFISE_CODEV)</title>
+<style>
+  @page { size: A4; margin: 13mm 14mm 13mm 14mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-size: 9.1pt; line-height: 1.34; color: #162b3a; margin: 0;
+  }
+  h1 { font-size: 17pt; margin: 0 0 2mm 0; color: #0b3d5c; letter-spacing: -0.2pt; }
+  h2 {
+    font-size: 10.8pt; margin: 3.4mm 0 1.5mm 0; color: #0b3d5c;
+    border-bottom: 1.4px solid #0f7d9c; padding-bottom: 0.7mm;
+    text-transform: uppercase; letter-spacing: 0.35pt;
+  }
+  h3 { font-size: 9.4pt; margin: 2.2mm 0 1mm 0; color: #0b5873; }
+  p { margin: 0 0 1.6mm 0; text-align: justify; }
+  ul, ol { margin: 0 0 1.6mm 0; padding-left: 4.6mm; }
+  li { margin-bottom: 0.7mm; }
+  table { width: 100%; border-collapse: collapse; margin: 1mm 0 2mm 0; font-size: 8.35pt; }
+  th, td { border: 0.6px solid #b9cdd8; padding: 1.1mm 1.5mm; vertical-align: top; text-align: left; }
+  th { background: #e6f2f7; color: #0b3d5c; font-weight: 600; }
+  code, .mono { font-family: Consolas, "Courier New", monospace; font-size: 8.1pt; color: #0b5873; }
+  a { color: #0b6fa4; text-decoration: underline; }
+  .video {
+    background: #e8f6fb; border: 1.2px solid #0f7d9c; border-left: 4px solid #0f7d9c;
+    padding: 2mm 2.6mm; margin: 0 0 2.8mm 0; font-size: 9pt; text-align: left;
+  }
+  .video .lbl { font-weight: 700; color: #0b3d5c; }
+  .subtitle { color: #4b6675; font-size: 8.9pt; margin-bottom: 2.2mm; }
+  .meta { font-size: 8.4pt; color: #4b6675; margin-bottom: 2mm; }
+  .formula {
+    background: #f2f7f9; border-left: 2.5px solid #0f7d9c; padding: 1.3mm 2mm;
+    font-family: Consolas, "Courier New", monospace; font-size: 7.9pt; line-height: 1.32;
+    margin: 1mm 0 1.8mm 0; white-space: pre-wrap;
+  }
+  .cols { display: flex; gap: 4mm; }
+  .cols > div { flex: 1; }
+  .small { font-size: 8.2pt; }
+  .page-break { page-break-before: always; break-before: page; }
+  .footer-note { font-size: 7.8pt; color: #5d7583; margin-top: 1.5mm; }
+</style>
+</head>
+<body>
+
+<!-- ===== VIDÉO #37 : URI vérifiée ===== -->
+<p class="video">
+  <span class="lbl">Vidéo de démonstration en ligne (début du rapport, §3.3) :</span>
+  <a href="https://drive.google.com/file/d/1DSvqCGjlvtWsm3XUFDzC1Di84Fm3lyQM/view?usp=sharing">https://drive.google.com/file/d/1DSvqCGjlvtWsm3XUFDzC1Di84Fm3lyQM/view?usp=sharing</a>
+  &nbsp;·&nbsp; <span class="lbl">Durée :</span> 1 min 58 s (118,44 s)
+</p>
+<!-- ===== FIN BLOC VIDÉO ===== -->
+
+<h1>OCEAN TECH — Rapport de projet</h1>
+<p class="subtitle">Jeu sérieux 2D d'inspection et de maintenance sous-marine · Cours <code>2026_4AFISE_CODEV</code> — Human–AI Co-development</p>
+<p class="meta"><strong>Équipe :</strong> Maram Rachdi (Domaine &amp; Documentation) et Aymane Majdoub (UI &amp; Infrastructure) &nbsp;·&nbsp;
+<strong>Date :</strong> 27 décembre 2026 &nbsp;·&nbsp; <strong>Version :</strong> <code>v1.0.0</code> (<code>dev</code> = <code>b1beab6</code>)</p>
+
+<h2>1. Règles du jeu sérieux et boucle de mission</h2>
+<p><strong>OCEAN TECH</strong> place le joueur dans le rôle d'un responsable d'exploitation d'une petite entreprise de maintenance sous-marine. Depuis un navire de soutien, il téléopère un ROV (véhicule sous-marin téléguidé) sur une carte 2D vue du dessus de 40 × 24 cases (1 case = 1 m). La mission jouable du MVP, <strong>M-01 « Inspection de câble »</strong>, porte sur un câble sous-marin de 12 segments comportant <strong>4 anomalies cachées</strong> (corrosion, fissure, abrasion ; gravité 1 à 3), générées à partir d'une graine déterministe. L'objectif est d'inspecter le câble, détecter puis diagnostiquer les défauts, en réparer au moins 3 sur 4 et <strong>récupérer le ROV</strong> au navire avant l'échéance de <strong>600 ticks (60 s à 10 Hz)</strong>. Le compromis central est pédagogique : explorer et booster couvrent plus de terrain mais consomment la batterie nécessaire aux réparations et au retour, tandis qu'une inspection lente maximise le diagnostic aux dépens de l'horloge.</p>
+<p><strong>Boucle centrale :</strong> briefing (objectif, graine, coût d'exploitation) → déploiement (<code>F</code>, débit de 800 cr) → pilotage et ping sonar (<code>Q</code>) pour révéler des contacts → caméra/projecteur (<code>E</code>) pour inspecter les segments et diagnostiquer les contacts → bras de réparation (<code>R</code>) → retour au navire et récupération (<code>F</code>) → débriefing (score, pénalité, rémunération, net, budget, réputation). Le domaine impose un pas fixe de <strong>10 Hz</strong> (100 ms par tick) ; le rendu Canvas peut atteindre 60 images/s mais ne modifie jamais l'état.</p>
+<table>
+  <tr><th>État final</th><th>Condition</th><th>Conséquence</th></tr>
+  <tr><td><strong>Success</strong></td><td>≥ 75 % des anomalies réparées (3/4) <strong>et</strong> ROV récupéré</td><td>Rémunération complète selon le score, gain de réputation</td></tr>
+  <tr><td><strong>Partial</strong></td><td>Échéance atteinte ou ROV récupéré avec des anomalies non résolues</td><td>Score calculé, rémunération proportionnelle</td></tr>
+  <tr><td><strong>Aborted</strong></td><td>Abandon (<code>Esc</code>) puis récupération au navire</td><td>Score pénalisé de −15 points</td></tr>
+  <tr><td><strong>Failed</strong></td><td>Batterie ou coque à 0 loin du navire</td><td>Aucune rémunération, réputation −5, ROV perdu</td></tr>
+</table>
+<p class="small">Priorité en cas de conditions simultanées : <code>failed &gt; aborted &gt; success &gt; partial</code>. L'issue est calculée et figée dans le même tick terminal par le domaine ; l'interface ne fait que la lire (<code>docs/PRD.md</code> §10, <code>docs/DOMAIN_MODEL.md</code> §4.3).</p>
+
+<h2>2. Commandes et mécanismes d'interaction</h2>
+<table>
+  <tr><th>Action</th><th>Clavier / écran</th><th>Effet et contrainte</th></tr>
+  <tr><td>Pilotage</td><td><code>WASD</code> / flèches · pavé directionnel</td><td>8 directions ; vitesses éco 1,0 / normale 2,0 / boost 3,5 cases/s (<code>Shift</code>). Courants (dérive 0,05–0,15 case/tick), profondeur ≤ 220 m, laisse ≤ 30 cases, collision de structure = −10 coque</td></tr>
+  <tr><td>Déployer / récupérer</td><td><code>F</code> · bouton Déployer</td><td>Débit <strong>800 cr</strong> au déploiement (refusé si budget &lt; 800, contrainte C10) ; récupération uniquement à ≤ 1 case du navire, ce qui <strong>termine la mission</strong></td></tr>
+  <tr><td>Sonar</td><td><code>Q</code> · bouton Sonar</td><td>Rayon 6 cases, 2 % de batterie, recharge 20 ticks ; révèle uniquement la <em>position</em> d'un contact, jamais son type ni sa gravité</td></tr>
+  <tr><td>Caméra / projecteur</td><td><code>E</code> · bouton Caméra</td><td>Cône 90°, portée 2,5 cases, 0,2 %/tick ; <strong>3 ticks consécutifs</strong> sur un contact détecté → <code>diagnosed</code> ; 5 ticks à ≤ 2 cases → segment inspecté</td></tr>
+  <tr><td>Bras de réparation</td><td><code>R</code> · bouton Réparer</td><td>Exige contact diagnostiqué, distance ≤ 1 case, outil ≥ 5 × gravité ; <code>10 × gravité</code> ticks, 0,8 %/tick, usure 5 × gravité ; un seul emplacement de réparation par tick</td></tr>
+  <tr><td>Pause / abandon</td><td><code>P</code> · <code>Esc</code></td><td>Pause côté UI uniquement (le domaine n'avance pas) ; abandon marque l'intention et impose −15 points</td></tr>
+</table>
+<p>Le clavier produit des <strong>intentions</strong> (<code>move</code>, <code>setSpeed</code>, <code>ping</code>, <code>toggleCamera</code>, <code>repair</code>, <code>deploy</code>, <code>recover</code>, <code>abort</code>) consommées avant le tick suivant ; aucune touche brute n'atteint le domaine. Le HUD et la bande d'objectif dynamique lisent exclusivement un instantané immuable et n'exposent jamais les anomalies non détectées. Le débriefing affiche le détail figé : base, pénalité, score final, rémunération, net, budget, réputation, réparations et ticks utilisés.</p>
+
+<div class="page-break"></div>
+
+<h2>3. Modélisation du domaine, états et déterminisme</h2>
+<p>Le domaine est implémenté en <strong>TypeScript pur</strong> dans <code>src/domain/</code>, sans import React/Next, sans DOM, Canvas, réseau, <code>Date.now()</code> ni <code>Math.random()</code> (audit de pureté : 0 correspondance). Les transitions sont des fonctions pures <code>(état, intention) → nouvel état</code> ; l'unique horloge est le compteur entier <code>tick</code>.</p>
+<table>
+  <tr><th>Entité</th><th>Attributs principaux</th><th>Valeurs initiales / bornes</th></tr>
+  <tr><td><code>Company</code></td><td>budget, réputation</td><td>12 000 cr ; 50 (0–100)</td></tr>
+  <tr><td><code>Vessel</code></td><td>position fixe, point de déploiement</td><td>case (2, 12)</td></tr>
+  <tr><td><code>ROV</code></td><td>position, cap, batterie, coque, outil, laisse, mode, statut, rating</td><td>batterie/coque/outil 100 ; laisse 30 ; <code>docked</code> ; 220 m</td></tr>
+  <tr><td><code>Mission</code></td><td>id, échéance, récompense, coût, statut, horloge, <code>hullDamage</code>, <code>result</code></td><td>M-01, 600 ticks, 5 000 cr, 800 cr, <code>planned</code></td></tr>
+  <tr><td><code>Cable</code></td><td>12 segments, drapeaux <code>inspected</code></td><td>de (4,12) à (36,12)</td></tr>
+  <tr><td><code>Anomaly</code></td><td>id, type, gravité, position, statut, progression diagnostic/réparation</td><td>4 anomalies ; <code>hidden → detected → diagnosed → repaired / missed</code></td></tr>
+  <tr><td><code>Environment</code></td><td>zones de courant, bandes de profondeur, visibilité</td><td>générées par la graine</td></tr>
+</table>
+<p><strong>Machines à états.</strong> Le ROV suit <code>Docked → Deployed → Active → Returning → Recovered</code>, avec transition vers <code>Lost</code> si batterie ou coque tombe à 0 loin du navire. Chaque anomalie suit <code>Hidden → Detected</code> (sonar) <code>→ Diagnosed</code> (caméra, 3 ticks) <code>→ Repaired</code> (bras), les contacts non résolus restant en attente sans que le statut <code>missed</code> ne soit sérialisé. La mission suit <code>Planned → Active → Success | Partial | Aborted | Failed</code>, avec résultat figé une seule fois à l'état terminal (ADR 011).</p>
+<p><strong>Pipeline d'un tick (ordre contractuel).</strong> 1. lecture des intentions ; 2. dérive des courants, puis mouvement et contrôles laisse/profondeur/collision ; 3. résolution du sonar (recharge, batterie, révélation) ; 4. caméra (consommation, inspection, progression du diagnostic) ; 5. progression de la réparation ; 6. consommation de batterie ; 7. incrément de l'horloge ; 8. évaluation des conditions terminales et règlement économique unique ; 9. production d'un instantané immuable pour le rendu et le HUD.</p>
+<p><strong>Déterminisme et anti-fuite.</strong> Le PRNG <strong>Mulberry32</strong> (<code>src/domain/random.ts</code>) normalise la graine en entier non signé 32 bits ; les tirages n'ont lieu <em>qu'à la génération de la mission</em>, dans l'ordre : segments des anomalies, types, gravités, puis dérive des courants. Aucun tirage pendant un tick : <em>même graine + même séquence d'intentions ⇒ mêmes instantanés et même score</em>. Le champ <code>?seed=169</code> de l'interface permet de rejouer exactement la démonstration. La projection typée (<code>src/domain/snapshot.ts</code>, ADR 009/010) ne publie les type et gravité d'un contact qu'après diagnostic, et ne révèle jamais les anomalies cachées ; le débriefing ne publie que le <em>nombre</em> d'anomalies manquées.</p>
+
+<h2>4. Score, économie et garde-fou budgétaire</h2>
+<div class="formula">coverage   = segments inspectés / 12       detection  = anomalies détectées / 4
+diagnosis  = anomalies diagnostiquées / 4   repair     = anomalies réparées / 4
+efficiency = clamp(1 − 0,5·(batterieUtilisée/100) − 0,5·(ticksUtilisés/600), 0, 1)
+
+base    = 100 × (0,30·coverage + 0,25·detection + 0,20·diagnosis + 0,15·repair + 0,10·efficiency)
+penalty = 10·missedAnomalies + 0,5·hullDamage + (abandon ? 15 : 0)
+score   = clamp(base − penalty, 0, 100)                  [2 décimales]
+payout  = round(5000 × score / 100), 0 si échec
+net     = payout − 800        (coût d'exploitation débité au déploiement)
+reputationDelta = clamp(round((score − 50)/10), −5, +5), −5 si échec</div>
+<p><code>missedAnomalies = 4 − anomaliesRéparées</code> : toute anomalie non réparée est pénalisée, y compris celles jamais révélées par le sonar, mais sans jamais les lister. La contrainte <strong>C10</strong> interdit le déploiement si le budget est inférieur au coût de 800 cr (<code>DomainError</code>) ; le budget ne peut pas devenir négatif. Le règlement (<code>withOutcome</code>, <code>missionSettlement</code>) n'est appliqué qu'une fois au tick terminal et les appels ultérieurs sont idempotents.</p>
+<p><strong>Exemple vérifié (graine 169, deux passages). </strong>3/4 anomalies réparées, ROV récupéré, <strong>Success</strong> : tick-exact 92/600 ticks → base 60,06, pénalité 10,00 (une anomalie manquée), score final 50,06, rémunération 2 503 cr, net +1 703 cr, budget 13 703 cr (= 12 000 − 800 + 2 503), réputation 50. En minutage humain (104/600 ticks) : base 59,91, score 49,91, rémunération 2 495 cr, net +1 695 cr ; le résultat reste <em>Success</em>, seule l'horloge varie légèrement. Le run filmé pour la vidéo de démonstration (#37), troisième passage humain sur la même graine 169 : 125/600 ticks, 3/4 réparées, base 62,03, pénalité 10,00, score final 52,03, rémunération 2 602 cr, net +1 802 cr, budget 13 802 cr, réputation 50 — <strong>Success</strong>.</p>
+
+<h2>5. Dispositifs de co-développement humain–IA dans le dépôt</h2>
+<ul>
+  <li><strong><code>AGENTS.md</code></strong> : source unique de règles pour l'agent (stack verrouillée, interdictions d'architecture, sécurité, workflow Git à trois niveaux <code>main ← dev ← feat/*</code>, matrice de rôles et de revue croisée, définition de finition). Le garde-fou <code>scripts/check-harness-files.mjs</code> échoue le build si un autre outil d'IA dépose ses fichiers ; CI l'exécute à chaque PR/push.</li>
+  <li><strong>11 ADR (<code>docs/adr/001</code>–<code>011</code>)</strong> : décisions tracées (App Router, moteur de domaine pur, Mulberry32, Vitest/ESLint, Docker multi-stage non-root, branches, domaine OCEAN TECH + Canvas, instantané typé, intervention M4, économie M5) avec statut Accepté / Superseded.</li>
+  <li><strong>4 compétences OpenCode (<code>.opencode/skills/</code>)</strong> : <code>milestone-kickoff</code>, <code>domain-feature</code>, <code>pr-review</code>, <code>milestone-release</code> — workflows reproductibles de planification, implémentation verticale, revue et livraison.</li>
+  <li><strong>Gouvernance GitHub</strong> : 6 jalons (<code>M1-Conception</code> à <code>M6-Finalisation</code>), une issue = une branche = une PR (<code>Closes #id</code>), plan publié en commentaire avant le travail, et <strong>revue obligatoire par le coéquipier non-auteur</strong> jamais d'auto-fusion (PR #19, #20, #28, #29, #32, #33, #41, #42).</li>
+  <li><strong>Tests déterministes et CI</strong> : <code>npm run verify</code> (ESLint <code>--max-warnings=0</code>, <code>tsc --noEmit</code>, Vitest), <code>npm run build</code> ; 21 fichiers / <strong>169 tests</strong> réussis sur le commit final <code>b1beab6</code>. CI GitHub Actions : <em>Guardrails, lint, types, tests, build</em> et <em>Docker image builds</em> (build, healthcheck, <code>GET / = 200</code>, UID non-root 1001, nettoyage) sur <code>pull_request</code> et <code>push</code> vers <code>dev</code>/<code>main</code>.</li>
+</ul>
+
+<h2>6. Preuves de vérification et limites</h2>
+<p>Sur le commit final <code>dev = b1beab6ac1f825aed0c5fcc403a58af2039d597c</code> (Node v20.20.2, Windows) : <code>npm ci</code>, <code>npm run verify</code>, <code>npm run build</code> (Next.js 15.5.29, React 19, TypeScript strict) et <code>node scripts/check-harness-files.mjs</code> sont verts ; 82 fichiers suivis, aucun secret ni fichier <code>.env</code> suivi, aucune motif dangereux (<code>eval</code>, <code>new Function</code>, <code>dangerouslySetInnerHTML</code>). Test de performance (PRD §13, graine 169) : tick <code>engine.tick()</code> n=500, moy. 0,015 ms / p95 0,019 ms (budget &lt; 2 ms) ; rendu <code>drawScene</code> n=600 avec contexte 2D enregistré, moy. 0,035 ms / p95 0,078 ms (budget &lt; 8 ms, rastérisation GPU exclue). CI : <a href="https://github.com/maramrachdi/2026_4AFISE_CODEV_RACHDI_MAJDOUB/actions/runs/52010043887">exécution 52010043887</a>, les deux tâches en succès.</p>
+<p><strong>Docker, avec transparence :</strong> Docker Desktop n'a <strong>pas pu être installé sur l'hôte Windows</strong> (élévation UAC refusée) ; la preuve reproductible est donc la tâche CI <code>Docker image builds</code> (image multi-stage Next standalone, conteneur <code>healthy</code>, <code>GET /</code> et <code>/?seed=169</code> en HTTP 200, exécution en non-root UID 1001). Une validation locale complémentaire a néanmoins été réalisée via <em>Docker Engine dans WSL2 Ubuntu</em> (image 305 Mo, healthcheck <code>healthy</code>, HTTP 200, UID 1001) — il ne s'agit pas d'une installation Docker Desktop sur Windows. Limites assumées du MVP : <strong>une seule mission</strong> (M-01), <strong>un câble droit</strong>, <strong>une seule plongée</strong>, <strong>pas de boutique ni de campagne</strong> ; la réussite est possible à 3/4 avec une pénalité de 10 points par anomalie manquée ; le <strong>budget et la réputation sont des indicateurs d'entreprise</strong> destinés aux futures missions et améliorations. S'y ajoutent : pas de backend ni de sauvegarde, approximation 2D des courants et de la laisse, débriefing sans liste individuelle des anomalies manquées (<code>DOMAIN_MODEL.md</code> §11). Sources : <code>docs/PRD.md</code>, <code>docs/DOMAIN_MODEL.md</code>, <code>docs/ARCHITECTURE.md</code>, ADR 001–011, <code>AGENTS.md</code>, <code>ROADMAP.md</code>, issues #35–#40.</p>
+
+</body>
+</html>
