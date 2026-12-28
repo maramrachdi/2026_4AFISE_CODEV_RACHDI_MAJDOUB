@@ -46,11 +46,11 @@
 </head>
 <body>
 
-<!-- ===== VIDÉO #37 : remplacer l'URI et la durée ci-dessous avant révision ===== -->
+<!-- ===== VIDÉO #37 : URI vérifiée ===== -->
 <p class="video">
   <span class="lbl">Vidéo de démonstration en ligne (début du rapport, §3.3) :</span>
-  <a href="https://github.com/maramrachdi/2026_4AFISE_CODEV_RACHDI_MAJDOUB/issues/37">[URI DE LA VIDÉO À INSÉRER DEPUIS #37]</a>
-  &nbsp;·&nbsp; <span class="lbl">Durée :</span> [à renseigner depuis #37 — 90–120 s]
+  <a href="https://drive.google.com/file/d/1DSvqCGjlvtWsm3XUFDzC1Di84Fm3lyQM/view?usp=sharing">https://drive.google.com/file/d/1DSvqCGjlvtWsm3XUFDzC1Di84Fm3lyQM/view?usp=sharing</a>
+  &nbsp;·&nbsp; <span class="lbl">Durée :</span> 1 min 58 s (118,44 s)
 </p>
 <!-- ===== FIN BLOC VIDÉO ===== -->
 
@@ -113,7 +113,7 @@ payout  = round(5000 × score / 100), 0 si échec
 net     = payout − 800        (coût d'exploitation débité au déploiement)
 reputationDelta = clamp(round((score − 50)/10), −5, +5), −5 si échec</div>
 <p><code>missedAnomalies = 4 − anomaliesRéparées</code> : toute anomalie non réparée est pénalisée, y compris celles jamais révélées par le sonar, mais sans jamais les lister. La contrainte <strong>C10</strong> interdit le déploiement si le budget est inférieur au coût de 800 cr (<code>DomainError</code>) ; le budget ne peut pas devenir négatif. Le règlement (<code>withOutcome</code>, <code>missionSettlement</code>) n'est appliqué qu'une fois au tick terminal et les appels ultérieurs sont idempotents.</p>
-<p><strong>Exemple vérifié (graine 169, deux passages). </strong>3/4 anomalies réparées, ROV récupéré, <strong>Success</strong> : tick-exact 92/600 ticks → base 60,06, pénalité 10,00 (une anomalie manquée), score final 50,06, rémunération 2 503 cr, net +1 703 cr, budget 13 703 cr (= 12 000 − 800 + 2 503), réputation 50. En minutage humain (104/600 ticks) : base 59,91, score 49,91, rémunération 2 495 cr, net +1 695 cr ; le résultat reste <em>Success</em>, seule l'horloge varie légèrement.</p>
+<p><strong>Exemple vérifié (graine 169, deux passages). </strong>3/4 anomalies réparées, ROV récupéré, <strong>Success</strong> : tick-exact 92/600 ticks → base 60,06, pénalité 10,00 (une anomalie manquée), score final 50,06, rémunération 2 503 cr, net +1 703 cr, budget 13 703 cr (= 12 000 − 800 + 2 503), réputation 50. En minutage humain (104/600 ticks) : base 59,91, score 49,91, rémunération 2 495 cr, net +1 695 cr ; le résultat reste <em>Success</em>, seule l'horloge varie légèrement. Le run filmé pour la vidéo de démonstration (#37), troisième passage humain sur la même graine 169 : 125/600 ticks, 3/4 réparées, base 62,03, pénalité 10,00, score final 52,03, rémunération 2 602 cr, net +1 802 cr, budget 13 802 cr, réputation 50 — <strong>Success</strong>.</p>
 
 <h2>5. Dispositifs de co-développement humain–IA dans le dépôt</h2>
 <ul>
@@ -126,7 +126,7 @@ reputationDelta = clamp(round((score − 50)/10), −5, +5), −5 si échec</div
 
 <h2>6. Preuves de vérification et limites</h2>
 <p>Sur le commit final <code>dev = b1beab6ac1f825aed0c5fcc403a58af2039d597c</code> (Node v20.20.2, Windows) : <code>npm ci</code>, <code>npm run verify</code>, <code>npm run build</code> (Next.js 15.5.29, React 19, TypeScript strict) et <code>node scripts/check-harness-files.mjs</code> sont verts ; 82 fichiers suivis, aucun secret ni fichier <code>.env</code> suivi, aucune motif dangereux (<code>eval</code>, <code>new Function</code>, <code>dangerouslySetInnerHTML</code>). Test de performance (PRD §13, graine 169) : tick <code>engine.tick()</code> n=500, moy. 0,015 ms / p95 0,019 ms (budget &lt; 2 ms) ; rendu <code>drawScene</code> n=600 avec contexte 2D enregistré, moy. 0,035 ms / p95 0,078 ms (budget &lt; 8 ms, rastérisation GPU exclue). CI : <a href="https://github.com/maramrachdi/2026_4AFISE_CODEV_RACHDI_MAJDOUB/actions/runs/52010043887">exécution 52010043887</a>, les deux tâches en succès.</p>
-<p><strong>Docker, avec transparence :</strong> Docker Desktop n'a <strong>pas pu être installé sur l'hôte Windows</strong> (élévation UAC refusée) ; la preuve reproductible est donc la tâche CI <code>Docker image builds</code> (image multi-stage Next standalone, conteneur <code>healthy</code>, <code>GET /</code> et <code>/?seed=169</code> en HTTP 200, exécution en non-root UID 1001). Une validation locale complémentaire a néanmoins été réalisée via <em>Docker Engine dans WSL2 Ubuntu</em> (image 305 Mo, healthcheck <code>healthy</code>, HTTP 200, UID 1001) — il ne s'agit pas d'une installation Docker Desktop sur Windows. Limites assumées : une seule mission (M-01), pas de backend ni de sauvegarde, approximation 2D des courants et de la laisse, débriefing sans liste individuelle des anomalies manquées (<code>DOMAIN_MODEL.md</code> §11). Sources : <code>docs/PRD.md</code>, <code>docs/DOMAIN_MODEL.md</code>, <code>docs/ARCHITECTURE.md</code>, ADR 001–011, <code>AGENTS.md</code>, <code>ROADMAP.md</code>, issues #35–#40.</p>
+<p><strong>Docker, avec transparence :</strong> Docker Desktop n'a <strong>pas pu être installé sur l'hôte Windows</strong> (élévation UAC refusée) ; la preuve reproductible est donc la tâche CI <code>Docker image builds</code> (image multi-stage Next standalone, conteneur <code>healthy</code>, <code>GET /</code> et <code>/?seed=169</code> en HTTP 200, exécution en non-root UID 1001). Une validation locale complémentaire a néanmoins été réalisée via <em>Docker Engine dans WSL2 Ubuntu</em> (image 305 Mo, healthcheck <code>healthy</code>, HTTP 200, UID 1001) — il ne s'agit pas d'une installation Docker Desktop sur Windows. Limites assumées du MVP : <strong>une seule mission</strong> (M-01), <strong>un câble droit</strong>, <strong>une seule plongée</strong>, <strong>pas de boutique ni de campagne</strong> ; la réussite est possible à 3/4 avec une pénalité de 10 points par anomalie manquée ; le <strong>budget et la réputation sont des indicateurs d'entreprise</strong> destinés aux futures missions et améliorations. S'y ajoutent : pas de backend ni de sauvegarde, approximation 2D des courants et de la laisse, débriefing sans liste individuelle des anomalies manquées (<code>DOMAIN_MODEL.md</code> §11). Sources : <code>docs/PRD.md</code>, <code>docs/DOMAIN_MODEL.md</code>, <code>docs/ARCHITECTURE.md</code>, ADR 001–011, <code>AGENTS.md</code>, <code>ROADMAP.md</code>, issues #35–#40.</p>
 
 </body>
 </html>
