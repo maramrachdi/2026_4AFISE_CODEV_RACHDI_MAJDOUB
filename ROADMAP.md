@@ -1,12 +1,12 @@
 # OCEAN TECH — Roadmap
 
 Living plan for `2026_4AFISE_CODEV` (deadline **Monday 28 December 2026, 23:59**). This file is the
-source of truth for **what comes next and in which order**. It is expected to change as the team
-learns: scope, slices and sequencing are not frozen when written here.
+source of truth for what shipped and what remains. It is expected to change as the team learns:
+scope, slices and sequencing are not frozen when written here.
 
-GitHub milestones are only lightweight tracking buckets for the slices listed below. They can be
-renamed, re-scoped or extended through a PR that edits this file (never recreate an existing
-milestone number — see `.opencode/skills/milestone-kickoff/SKILL.md`).
+GitHub milestones are lightweight tracking buckets for the slices listed below. They can be renamed,
+re-scoped or extended through a PR that edits this file (never recreate an existing milestone number
+— see `.opencode/skills/milestone-kickoff/SKILL.md`).
 
 Working rules live in `AGENTS.md`: one issue = one branch = one PR, one assignee per issue, domain
 before UI, tests and docs updated in the same PR.
@@ -18,51 +18,41 @@ before UI, tests and docs updated in the same PR.
 | `M1-Conception` | PRD, DOMAIN_MODEL, ARCHITECTURE, ADRs — rules, constraints, scoring, states |
 | `M2-Initialisation` | Next.js shell, deterministic engine, 10 Hz loop, Canvas skeleton, CI + Docker |
 | `M3-Exploration` | World model, ROV piloting, battery/hull lifecycle, sonar contacts, camera inspection, typed snapshot, playable Canvas + HUD (issues #14–#18, PRs #19 and #20) |
+| `M4-Intervention` | Anomaly diagnosis, repair arm and mission outcome classification (issues #21–#26, PRs #27–#29) |
+| `M5-Gestion` | Score penalties and frozen settlement, payout/net, company budget and reputation, wired HUD and mission debrief (issues #30–#31, PRs #32–#34, tag `v0.5.0`) |
+| `M6-Finalisation` | Verification sweep and Docker/non-root evidence (#35, PR #42), gameplay clarity pass (#40, PR #41), 3-page French project report PDF with the clickable demo video URI + duration at the top (#36, PR #43), narrated 1 min 58 s demo video (#37), final release `v1.0.0` (#38) |
 
-M3 is the first playable version: pilot the ROV, inspect the 12 cable segments, ping for contacts
-and recover before the 600-tick deadline. Diagnosis, repair, mission outcome and economy are not in
-yet — they are the next milestones.
+## Current state
 
-## Now — `M4-Intervention`
+**`v1.0.0` is the shipped MVP deliverable.** The single mission **M-01 « Inspection de câble »** is
+playable end to end: pilot the ROV, inspect the 12 cable segments, diagnose and repair at least 3 of
+the 4 hidden anomalies, then settle the debrief (score, payout, budget, reputation). The report is
+`rapport/rapport-projet-OCEAN-TECH.pdf` (plus readable HTML source); the public demo video URI and
+its measured duration are at the top of the report and in issue #37.
 
-Goal: complete the M-01 loop — contacts become **diagnosed** anomalies, the **repair arm** fixes
-them, and the mission ends with a documented **outcome**.
+Scope is deliberately the MVP documented in `docs/PRD.md` and the report:
 
-| Issue | Owner | Side | State |
-| --- | --- | --- | --- |
-| #22 Diagnose anomalies, repair with the arm and classify outcomes | Maram | Domain & docs | in progress |
-| #23 Wire repair controls and render diagnosis/repair/outcome | Aymane | UI & infra | blocked by #22 (domain first) |
-| #21 Living `ROADMAP.md` and flexible milestones | Aymane | Docs & process | this PR |
+- one mission (`M-01`), one straight 12-segment cable, one dive, one deterministic seed per run;
+- success at 3/4 repaired with a 10-point penalty per missed anomaly;
+- no shop, upgrades or campaign — budget and reputation are company-level indicators prepared for
+  future missions and improvements, not spendable in this MVP;
+- no backend, accounts or save game; the simulation is client-side and deterministic.
 
-Scope guard: penalty, payout, reputation and budget stay in M5. Both #22 and #23 are single-issue
-PRs (`Closes #<id>`).
+## Post-MVP (not committed)
 
-## Next — `M5-Gestion` (to be split at kickoff)
-
-Goal: wire the economy and mission flow end to end. Current thinking, deliberately flexible:
-
-- score penalty (`10 × missed + 0.5 × hull damage + aborted 15`) and payout/net;
-- budget (starts at 12,000 credits, operating cost 800 per mission, C10) and reputation delta;
-- mission result screen with payout/net/reputation, HUD budget/reputation fields;
-- mission-flow polish (onboarding/hints, result feedback) if time allows.
-
-Non-goals: second mission type, shop/upgrades, accounts or persistence (PRD §11).
-
-## Then — `M6-Finalisation`
-
-Goal: ship the course deliverable.
-
-- full test/verification sweep, Docker validation (CI + non-root check), performance smoke;
-- report `/rapport/` — 2–3 page PDF + 90–120 s narrated video with the URI at the top;
-- release PR `dev → main`, tags/releases, close milestones, final Docker check on `main`;
-- process hardening if time allows: branch protection (needs repo admin), labels, CODEOWNERS,
-  coverage dependency (currently `test:coverage` is declared without `@vitest/coverage-v8`).
-
-## Parking lot (not committed — may be cut)
-
-- Pipeline / offshore missions, extra ROVs, upgrades, shop — explicitly post-MVP (PRD §11).
+- Additional mission types (pipeline / offshore), extra ROVs, upgrades and shop — explicitly
+  post-MVP (PRD §11).
 - Art/sound polish, tutorial screens, localisation.
 - Balance questions in PRD §14 (Q1–Q3) — decide with playtest evidence, not up front.
+
+## Parking lot — process hardening (not committed)
+
+- Branch protection on `main`/`dev` (requires repository admin rights).
+- Labels and `CODEOWNERS` reflecting the review matrix.
+- Coverage measurement in CI: the unused `test:coverage` script was removed during M6 because
+  `@vitest/coverage-v8` was never a dependency; adding coverage needs a dependency decision (ADR)
+  and a CI step.
+- Automated issue-to-milestone audit (currently checked by hand at each milestone release).
 
 ## How to change this roadmap
 

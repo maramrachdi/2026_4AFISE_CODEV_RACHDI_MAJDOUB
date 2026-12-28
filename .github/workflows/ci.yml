@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [dev, main]
   push:
-    branches: [dev]
+    branches: [dev, main]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -57,3 +57,33 @@ jobs:
 
       - name: Build Compose service
         run: docker compose build
+
+      - name: Start service and wait for healthcheck
+        run: |
+          set -euo pipefail
+          docker compose up -d
+          cid=$(docker compose ps -q game)
+          status="starting"
+          for attempt in $(seq 1 30); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' "$cid")
+            echo "health attempt ${attempt}: ${status}"
+            if [ "${status}" = "healthy" ]; then
+              break
+            fi
+            sleep 3
+          done
+          test "${status}" = "healthy"
+          code=$(curl -sS -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/)
+          echo "GET / -> HTTP ${code}"
+          test "${code}" = "200"
+
+      - name: Verify container runs as non-root
+        run: |
+          set -euo pipefail
+          uid=$(docker compose run --rm --no-deps --entrypoint id game -u)
+          echo "container uid: ${uid}"
+          test "${uid}" != "0"
+
+      - name: Stop service
+        if: always()
+        run: docker compose down -v
